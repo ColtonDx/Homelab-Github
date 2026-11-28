@@ -1,0 +1,5 @@
+---
+# Package that provides the agent
+qemu_guest_agent_package: qemu-guest-agent
+# The virtio port the hypervisor adds when the VM's agent option is on; the agent can only run once it exists
+qemu_guest_agent_port: /dev/virtio-ports/org.qemu.guest_agent.0

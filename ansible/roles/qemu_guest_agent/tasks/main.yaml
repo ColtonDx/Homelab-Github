@@ -1,0 +1,30 @@
+---
+# Installs the QEMU guest agent and starts it where the hypervisor provides its port; safe to re-run
+# The agent's unit is started by udev when the port appears, so it has nothing to enable; on a VM whose agent
+# option is off the package waits, and the agent starts by itself after that option is turned on and the VM power-cycled
+
+- name: Install the guest agent
+  ansible.builtin.apt:
+    name: "{{ qemu_guest_agent_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Check for the agent's virtio port
+  ansible.builtin.stat:
+    path: "{{ qemu_guest_agent_port }}"
+  register: qemu_guest_agent_port_stat
+
+- name: Start the guest agent
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started
+  when: qemu_guest_agent_port_stat.stat.exists
+
+# Not a failure: the package is in place, and the VM only needs its agent option on and a power cycle
+- name: Report a VM whose agent option is off
+  ansible.builtin.debug:
+    msg: >-
+      No agent port on this VM: turn on the guest agent option in its Terraform project (agent = 1),
+      apply, then power-cycle the VM (a reboot from inside is not enough)
+  when: not qemu_guest_agent_port_stat.stat.exists
