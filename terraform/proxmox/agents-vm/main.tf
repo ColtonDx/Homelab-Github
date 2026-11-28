@@ -60,7 +60,7 @@ resource "proxmox_vm_qemu" "agents_vm" {
   scsihw     = "virtio-scsi-pci"
   memory     = var.memory
   balloon    = 0
-  agent      = 1 # QEMU guest agent (role qemu_guest_agent); a change takes effect at the next power cycle
+  agent      = 1 # The templates ship the QEMU guest agent; turning this on takes effect at the next power cycle
   hotplug    = "network,disk,usb"
   tablet     = true
   kvm        = true
