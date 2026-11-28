@@ -56,6 +56,7 @@ Optional: `NETBOX_URL` is the fallback when the inventory has no `netbox_url`, f
 | Host \| Dev | (none) | [host-dev.yaml](../../semaphore/templates/host-dev.yaml) | `ansible/playbooks/deployment/host-dev.yaml` |
 | Host \| Firewall | (none) | [host-firewall.yaml](../../semaphore/templates/host-firewall.yaml) | `ansible/playbooks/deployment/host-firewall.yaml` |
 | Host \| Firewall JIT | (none) | [host-firewall-jit.yaml](../../semaphore/templates/host-firewall-jit.yaml) | `ansible/playbooks/deployment/host-firewall-jit.yaml` |
+| Host \| Guest Agent | (none) | [host-guest-agent.yaml](../../semaphore/templates/host-guest-agent.yaml) | `ansible/playbooks/deployment/host-guest-agent.yaml` |
 | Linux Updates | (none) | [linux-updates.yaml](../../semaphore/templates/linux-updates.yaml) | `ansible/playbooks/maintenance/update-linux.yaml` |
 | Portainer Stack Creation | (none) | [portainer-stack-creation.yaml](../../semaphore/templates/portainer-stack-creation.yaml) | `ansible/playbooks/portainer/deploy-stack.yaml` |
 | Portainer Stack Update | (none) | [portainer-stack-update.yaml](../../semaphore/templates/portainer-stack-update.yaml) | `ansible/playbooks/portainer/update-stack.yaml` |
