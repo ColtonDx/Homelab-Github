@@ -1,0 +1,13 @@
+---
+# Installs the QEMU guest agent on Proxmox VMs, so Proxmox can see their addresses and shut them down cleanly; safe to re-run
+# Inventory: hosts in proxmox_vms (or target_hosts); each VM's Terraform project must also turn the agent option on
+- name: Install the QEMU guest agent
+  hosts: "{{ target_hosts | default('proxmox_vms') }}"
+  become: true
+  gather_facts: false
+
+  tasks:
+    # A path rather than a name, so the role resolves however Semaphore starts the run
+    - name: Install and start the agent
+      ansible.builtin.include_role:
+        name: ../../roles/qemu_guest_agent  # noqa: role-name[path]
