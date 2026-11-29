@@ -6,7 +6,7 @@ How the homelab notices problems, what each tool watches, and how it tells someo
 |---|---|---|---|
 | Metrics and logs | Grafana, Prometheus, Loki, fed by Grafana Alloy | Host resources, disks, failed services, kernel and SSH logs, Proxmox, the firewall, syslog from network gear | Grafana alert rules → Discord |
 | Up or down | Uptime Kuma | Every app URL, container, host and device that answers on the network | Kuma notifications → Discord |
-| Automation | Semaphore | Scheduled jobs: backups, syncs, drift checks | Semaphore \| Scheduled Job Alerts → Discord |
+| Automation | Semaphore | Every job run, scheduled or started by hand: backups, syncs, drift checks, patching | Semaphore \| Scheduled Job Alerts → Discord; Kuma push monitor for the alert job itself |
 | Drift | Scheduled jobs | Switch config against the inventory | A failed scheduled run → Discord |
 | At a glance | Homepage | Status dots on every tile | None (visual only) |
 
@@ -55,7 +55,9 @@ Each top-level Kuma group gets its Discord notifications from the inventory's `k
 
 ## Scheduled jobs (Semaphore)
 
-**Semaphore | Scheduled Job Alerts** runs every 15 minutes and watches every template that has an active schedule. It posts once when a job starts failing, once when it recovers, and once when a run hangs far longer than usual, rather than once per failed run. Anything put on a schedule is covered automatically, including backups, the NetBox sync and the drift checks below.
+**Semaphore | Scheduled Job Alerts** runs every 15 minutes and watches the runs of every template, whether scheduled or started by hand. It posts once when a template starts failing, once when it recovers, and once when a run goes far past its usual time (four times its median recent run, at least 30 minutes), rather than once per failed run.
+
+Each run covers everything that finished since the last successful run of the alert job started, so changes that happen while it, Semaphore or the Git server is down are posted when it next runs (at most 24 hours back; past ten changes the rest are summed up in one line). After each successful run it pings an Uptime Kuma push monitor; Kuma runs off the cluster and alerts Discord when no ping arrives for 35 minutes, so a stopped alert job is noticed too.
 
 ## Drift checks
 

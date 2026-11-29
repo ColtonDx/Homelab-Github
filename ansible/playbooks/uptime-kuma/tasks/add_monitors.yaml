@@ -3,6 +3,8 @@
 # Needs kuma_monitors, a list; each entry has name and type (default http) plus that type's fields, and monitors are matched by name so re-runs update them
 # http: url, optional accepted_codes (['200-299']) and ignore_tls (false); ping: hostname; port: hostname and port; dns: hostname (the name to look up), dns_resolve_server, optional dns_resolve_type (A) and port (53)
 # docker: container (the container name) and docker_host (a Kuma Docker host, as register_docker_hosts.yaml registers them)
+# push: no other fields; Kuma expects a ping at least every interval seconds and alerts when one is missed. The API sets no push token,
+# so open the monitor once in Kuma, save it (that generates the token) and put its push URL where the job that pings it reads it
 # Every type: optional group and interval (default 60 seconds); the group is the entry's own, else kuma_monitor_group from the inventory, else the caller's kuma_default_group, else Applications; empty means none
 # A group can be nested with >, such as Containers > TrueNAS: each part is a group inside the one before it, and the monitor goes in the last; / is an ordinary character, as in CI/CD
 # Optional: uptime_kuma_notifications in the inventory, names of Kuma notifications attached to every monitor
@@ -14,13 +16,13 @@
   ansible.builtin.assert:
     that:
       - item.name | default('') | length > 0
-      - kuma_type in ['http', 'ping', 'port', 'dns', 'docker']
+      - kuma_type in ['http', 'ping', 'port', 'dns', 'docker', 'push']
       - kuma_type != 'http' or (item.url | default('') is match('^https?://'))
-      - kuma_type in ['http', 'docker'] or (item.hostname | default('') | length > 0)
+      - kuma_type in ['http', 'docker', 'push'] or (item.hostname | default('') | length > 0)
       - kuma_type != 'docker' or (item.container | default('') | length > 0 and item.docker_host | default('') | length > 0)
       - kuma_type != 'port' or (item.port | default('') | string | length > 0)
       - kuma_type != 'dns' or (item.dns_resolve_server | default('') | length > 0)
-    fail_msg: "Monitor {{ item.name | default('(no name)') }}: needs a name and a type of http (with an http(s) url), ping (hostname), port (hostname and port), dns (hostname and dns_resolve_server) or docker (container and docker_host)."
+    fail_msg: "Monitor {{ item.name | default('(no name)') }}: needs a name and a type of http (with an http(s) url), ping (hostname), port (hostname and port), dns (hostname and dns_resolve_server), docker (container and docker_host) or push."
     quiet: true
   loop: "{{ kuma_monitors }}"
   loop_control:
