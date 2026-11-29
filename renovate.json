@@ -10,7 +10,7 @@
   "packageRules": [
     {
       "description": "Images the team builds itself track :latest on purpose and redeploy through Portainer, so Renovate leaves them alone",
-      "matchPackageNames": ["coltondx/docker-volume-backup-manager-v3", "/worksuite/"],
+      "matchPackageNames": ["coltondx/docker-volume-backup-manager-v3", "/worksuite/", "/house-binder/"],
       "enabled": false
     },
     {
