@@ -1,6 +1,7 @@
 ---
 # Creates a DVBMv3 backup job for a stack's Backup label, unless a job of that name already exists
-# Needs: dvbm_url, dvbm_password, dvbm_backup_name; optional dvbm_storage_id, dvbm_schedule_id, dvbm_retention_id, dvbm_validate_certs (default true; set false only for a self-signed DVBM)
+# Needs: dvbm_url, dvbm_password, dvbm_backup_name, dvbm_storage_name (the DVBM storage the job writes to)
+# Optional: dvbm_schedule_name (without one the job only runs by hand), dvbm_retention_name, dvbm_validate_certs (default true; set false only for a self-signed DVBM)
 
 # Log in with the app password to get a bearer token
 - name: Authenticate with DVBMv3
@@ -44,6 +45,45 @@
       {{ ((dvbm_jobs.json | selectattr('label_key', 'equalto', 'Backup') | selectattr('label_value', 'equalto', dvbm_backup_name) | list)
          + (dvbm_jobs.json | selectattr('name', 'equalto', dvbm_backup_name) | list)) | first | default({}) }}
 
+# Storages, schedules and retention rotations, so the job's settings can be given by name
+- name: Get DVBMv3 storages, schedules and rotations
+  # The request carries a credential, so its arguments stay out of the log
+  no_log: true
+  ansible.builtin.uri:
+    url: "{{ dvbm_url }}/api/{{ item }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ dvbm_token }}"
+    status_code: 200
+    validate_certs: "{{ dvbm_validate_certs | default(true) }}"
+  loop: [storages, schedules, rotations]
+  register: dvbm_settings
+  when: dvbm_existing_job == {}
+
+# Map each name given to its ID; a name that matches nothing is left empty and caught below
+- name: Resolve DVBMv3 job settings by name
+  ansible.builtin.set_fact:
+    # Name -> ID for each kind, and the settings the existing jobs use, both shown if a name isn't found
+    dvbm_choices: "{{ dict(dvbm_settings.results | map(attribute='item') | zip(dvbm_settings.results | map(attribute='json') | map('items2dict', key_name='name', value_name='id'))) }}"
+    dvbm_used: "{{ dvbm_jobs.json | map('dict2items') | map('selectattr', 'key', 'in', ['storage_id', 'schedule_id', 'retention_id']) | map('items2dict') | unique | list }}"
+    dvbm_job_ids: >-
+      {{ {'storage_id': (dvbm_settings.results[0].json | selectattr('name', 'equalto', dvbm_storage_name | default('')) | map(attribute='id') | first | default(''))}
+         | combine({'schedule_id': (dvbm_settings.results[1].json | selectattr('name', 'equalto', dvbm_schedule_name) | map(attribute='id') | first | default(''))}
+                   if dvbm_schedule_name | default('') | length > 0 else {})
+         | combine({'retention_id': (dvbm_settings.results[2].json | selectattr('name', 'equalto', dvbm_retention_name) | map(attribute='id') | first | default(''))}
+                   if dvbm_retention_name | default('') | length > 0 else {}) }}
+  when: dvbm_existing_job == {}
+
+# Stop before creating a job with a missing or unknown setting, listing the names DVBM has
+- name: Check the DVBMv3 job settings were found
+  ansible.builtin.assert:
+    that: dvbm_job_ids.values() | select('equalto', '') | list | length == 0
+    fail_msg: >-
+      A DVBMv3 setting name was not found (storage '{{ dvbm_storage_name | default('') }}', schedule '{{ dvbm_schedule_name | default('') }}',
+      retention '{{ dvbm_retention_name | default('') }}'). Available: {{ dvbm_choices }}. Existing jobs use: {{ dvbm_used }}
+    quiet: true
+  when: dvbm_existing_job == {}
+
 # Say whether a job will be created
 - name: Show backup job status
   ansible.builtin.debug:
@@ -62,16 +102,22 @@
     body_format: json
     body: >-
       {{
-        {'name': dvbm_backup_name, 'label_key': 'Backup', 'label_value': dvbm_backup_name, 'enabled': true}
-        | combine({'storage_id': dvbm_storage_id} if dvbm_storage_id is defined else {})
-        | combine({'schedule_id': dvbm_schedule_id} if dvbm_schedule_id is defined else {})
-        | combine({'retention_id': dvbm_retention_id} if dvbm_retention_id is defined else {})
+        {'name': dvbm_backup_name, 'label_key': 'Backup', 'label_value': dvbm_backup_name, 'enabled': true} | combine(dvbm_job_ids)
       }}
-    status_code: 201
+    # A client error is caught here and reported below, since this task's own output is hidden
+    status_code: [201, 400, 409, 422]
     validate_certs: "{{ dvbm_validate_certs | default(true) }}"
   register: dvbm_create_result
   when: dvbm_existing_job == {}
   no_log: true
+
+# Fail with DVBM's reason (the request carries no secret, only the job fields), never the hidden request itself
+- name: Fail when DVBMv3 rejected the backup job
+  ansible.builtin.fail:
+    msg: "DVBMv3 rejected backup job '{{ dvbm_backup_name }}' (HTTP {{ dvbm_create_result.status }}): {{ (dvbm_create_result.json | default({})).detail | default('no detail') }}"
+  when:
+    - dvbm_existing_job == {}
+    - dvbm_create_result.status != 201
 
 # Report the new job's ID
 - name: Report backup job creation
