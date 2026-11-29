@@ -111,11 +111,6 @@ variable "adopt_existing_vm" {
   default     = true
 }
 
-variable "qemu_agent" {
-  type        = bool
-  description = "Enable the QEMU guest agent option on the VM"
-  default     = false
-}
 
 variable "ha_state" {
   type        = string

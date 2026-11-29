@@ -64,7 +64,7 @@ resource "proxmox_vm_qemu" "gitlab" {
   scsihw     = "virtio-scsi-pci"
   memory     = var.memory
   balloon    = 0
-  agent      = var.qemu_agent ? 1 : 0
+  agent      = 1 # The templates ship the QEMU guest agent
   hotplug    = "network,disk,usb"
   tablet     = true
   kvm        = true
