@@ -1,10 +1,13 @@
 ---
-# Posts to Discord when a scheduled Semaphore job starts failing or recovers, once per change rather than once per failed run; meant to run on its own schedule
-# Watches every template with an active schedule in every project; a run counts once, in the alert_window_minutes (default 15) after it finished, so that must match this job's schedule
-# A failed run alerts only when the run before it succeeded (or there was none); a successful run after a failure posts a recovery; anything else stays quiet
-# A run still going after four times its template's longest recent successful run (at least 30 minutes) alerts once, so a hung job is noticed the same day
-# Address: semaphore_url, else https://semaphore.<docker_domain>; Vault: SEMAPHORE_API_TOKEN at semaphore and DISCORD_WEBHOOK_URL at discord (vault_semaphore_path and vault_discord_path rename them)
-- name: Alert on scheduled job failures
+# Posts to Discord when a Semaphore template's runs start failing or recover, once per change rather than once per failed run; meant to run on its own schedule
+# Watches every template in every project, scheduled or started by hand; a failed run alerts when the run before it of the same template succeeded (or there was none),
+# and a successful run after a failed one posts a recovery; a run still going far past its template's usual time alerts once
+# Catches up: each run covers the runs that finished since the last successful run of this job started, so nothing is lost while it, Semaphore or the Git server is down
+# After a successful run it pings an Uptime Kuma push monitor, so Kuma alerts when this job itself stops running
+# Address: semaphore_url, else https://semaphore.<docker_domain>
+# Vault: SEMAPHORE_API_TOKEN at semaphore, DISCORD_WEBHOOK_URL at discord, and optional JOB_ALERTS_PUSH_URL (the Kuma push URL) at uptime-kuma
+# (vault_semaphore_path, vault_discord_path and vault_uptime_kuma_path rename them)
+- name: Alert on Semaphore job failures
   hosts: localhost
   connection: local
   gather_facts: false
@@ -13,10 +16,18 @@
 
   vars:
     sj_url: "{{ (semaphore_url | default('https://semaphore.' ~ docker_domain if docker_domain is defined else '', true)) | regex_replace('/+$', '') }}"
-    sj_window: "{{ (alert_window_minutes | default(15) | int) * 60 }}"
-    # A run is overdue after this many times the longest of its template's last ten successful runs, and never before sj_overdue_floor seconds
-    sj_overdue_factor: 4
-    sj_overdue_floor: 1800
+    # This playbook's path, to recognise its own runs among a project's tasks
+    sj_self_playbook: ansible/playbooks/semaphore/scheduled-job-alerts.yaml
+    # The first run, with no earlier successful run of this job to start from, looks back this many minutes
+    sj_first_window: "{{ alert_window_minutes | default(15) | int }}"
+    # The longest catch-up after an outage, in hours; Semaphore's task list reaches back about this far at a few hundred runs a day
+    sj_catchup_hours: "{{ alert_catchup_hours | default(24) | int }}"
+    # A run is overdue after this many times its template's median recent successful run, and never before sj_overdue_floor seconds
+    sj_overdue_factor: "{{ alert_overdue_factor | default(4) | int }}"
+    sj_overdue_floor: "{{ alert_overdue_floor | default(1800) | int }}"
+    # Discord takes ten embeds per message; past that the rest are summed up in the last one
+    sj_max_embeds: 10
+    sj_fmt: '%Y-%m-%dT%H:%M:%S'
 
   tasks:
     # Semaphore's address comes from the inventory, so a missing one is a setup problem
@@ -27,15 +38,16 @@
         fail_msg: "Set semaphore_url, or docker_domain so it defaults to https://semaphore.<docker_domain>."
         quiet: true
 
-    # An API token for reading schedules and runs, and the webhook to post to
-    - name: Load the Semaphore token and Discord webhook
+    # An API token for reading runs, the webhook to post to, and the push URL that tells Kuma this job is alive
+    - name: Load the Semaphore token, Discord webhook and Kuma push URL
       ansible.builtin.include_tasks: ../../tasks/var_lookup.yaml
       vars:
         vault_secrets:
           - { path: "{{ vault_semaphore_path | default('semaphore') }}", field: SEMAPHORE_API_TOKEN, var: sj_token }
           - { path: "{{ vault_discord_path | default('discord') }}", field: DISCORD_WEBHOOK_URL, var: sj_webhook }
+          - { path: "{{ vault_uptime_kuma_path | default('uptime-kuma') }}", field: JOB_ALERTS_PUSH_URL, var: sj_push_url, required: false }
 
-    # Every project, so schedules added to a new project are watched too
+    # Every project, so templates added to a new project are watched too
     - name: List the projects
       # The request carries a credential, so its arguments stay out of the log
       no_log: true
@@ -44,129 +56,97 @@
         headers: { Authorization: "Bearer {{ sj_token }}" }
       register: sj_projects
 
-    # Each project's schedules, to find which templates run on their own
-    - name: List each project's schedules
+    # Each project's newest runs of every template, newest first (Semaphore returns up to 200)
+    - name: Read each project's recent runs
       # The request carries a credential, so its arguments stay out of the log
       no_log: true
       ansible.builtin.uri:
-        url: "{{ sj_url }}/api/project/{{ item.id }}/schedules"
+        url: "{{ sj_url }}/api/project/{{ item.id }}/tasks/last"
         headers: { Authorization: "Bearer {{ sj_token }}" }
       loop: "{{ sj_projects.json }}"
       loop_control:
         label: "{{ item.name }}"
-      register: sj_schedules
-
-    # One entry per scheduled template, even when several schedules run it
-    - name: List the scheduled templates
-      ansible.builtin.set_fact:
-        sj_templates: "{{ sj_templates | default([]) + [{'project': item.0.item.id, 'template': item.1.template_id}] }}"
-      loop: "{{ sj_schedules.results | subelements('json') }}"
-      loop_control:
-        label: "{{ item.1.name }}"
-      when:
-        - item.1.active
-        - "{'project': item.0.item.id, 'template': item.1.template_id} not in (sj_templates | default([]))"
-
-    # The template's name, for a readable message
-    - name: Read each scheduled template
-      # The request carries a credential, so its arguments stay out of the log
-      no_log: true
-      ansible.builtin.uri:
-        url: "{{ sj_url }}/api/project/{{ item.project }}/templates/{{ item.template }}"
-        headers: { Authorization: "Bearer {{ sj_token }}" }
-      loop: "{{ sj_templates | default([]) }}"
-      loop_control:
-        label: "{{ item.project }}/{{ item.template }}"
-      register: sj_template_info
-
-    # The newest runs first; only these few matter
-    - name: Read each template's recent runs
-      # The request carries a credential, so its arguments stay out of the log
-      no_log: true
-      ansible.builtin.uri:
-        url: "{{ sj_url }}/api/project/{{ item.project }}/templates/{{ item.template }}/tasks/last"
-        headers: { Authorization: "Bearer {{ sj_token }}" }
-      loop: "{{ sj_templates | default([]) }}"
-      loop_control:
-        label: "{{ item.project }}/{{ item.template }}"
       register: sj_runs
 
-    # Each finished run paired with the one before it; stopped, waiting and running tasks are left out
-    - name: Pair each run with the one before it
+    # One list across projects; times are UTC ISO strings, compared as text on their first 19 characters (whole seconds)
+    - name: Gather the runs
       ansible.builtin.set_fact:
-        sj_pairs: "{{ sj_pairs | default([]) + (sj_finished | zip(sj_finished[1:] + [{}], [sj_meta] * (sj_finished | length)) | list) }}"
-      loop: "{{ sj_runs.results }}"
-      loop_control:
-        index_var: sj_i
-        label: "{{ sj_meta.name }}"
-      vars:
-        sj_finished: "{{ (item.json | selectattr('status', 'in', ['success', 'error']) | list)[:20] }}"
-        sj_meta:
-          name: "{{ sj_template_info.results[sj_i].json.name }}"
-          project: "{{ item.item.project }}"
-          template: "{{ item.item.template }}"
+        sj_tasks: "{{ sj_runs.results | map(attribute='json') | flatten }}"
 
-    # A change of state among runs that finished inside the window: first failure after a success, or first success after a failure
+    # The range this run covers: from the start of this job's last successful run up to the start of this run, so consecutive runs neither overlap
+    # nor leave gaps; with no earlier successful run it looks back sj_first_window minutes, and never more than sj_catchup_hours
+    - name: Work out the range to check
+      ansible.builtin.set_fact:
+        sj_upper: "{{ sj_upper_value }}"
+        sj_lower: "{{ [sj_lower_value, sj_floor_value] | max }}"
+      vars:
+        sj_self: "{{ sj_tasks | selectattr('tpl_playbook', 'equalto', sj_self_playbook) | sort(attribute='id', reverse=true) }}"
+        sj_current: "{{ sj_self | selectattr('status', 'in', ['running', 'starting']) | first | default({}) }}"
+        sj_upper_value: "{{ (sj_current.start | default('', true) or now(utc=true).strftime(sj_fmt))[:19] }}"
+        sj_upper_epoch: "{{ ((sj_upper_value | to_datetime(sj_fmt)) - ('1970-01-01T00:00:00' | to_datetime(sj_fmt))).total_seconds() | int }}"
+        sj_previous: "{{ sj_self | selectattr('status', 'equalto', 'success') | selectattr('id', 'lt', sj_current.id | default(999999999)) | first | default({}) }}"
+        sj_lower_value: "{{ sj_previous.start[:19] if sj_previous.start is defined else sj_fmt | strftime(sj_upper_epoch | int - (sj_first_window | int) * 60, utc=true) }}"
+        sj_floor_value: "{{ sj_fmt | strftime(sj_upper_epoch | int - (sj_catchup_hours | int) * 3600, utc=true) }}"
+
+    # A change of state among runs that finished inside the range: a failure after a success (or no earlier run), or a success after a failure; stopped runs don't count
     - name: Find the changes worth posting
       ansible.builtin.set_fact:
-        sj_events: "{{ sj_events | default([]) + [{'name': item.2.name, 'project': item.2.project, 'template': item.2.template, 'task': item.0.id, 'failed': item.0.status == 'error'}] }}"
-      loop: "{{ sj_pairs | default([]) }}"
+        sj_events: "{{ sj_events | default([]) + [{'name': item.tpl_alias, 'project': item.project_id, 'template': item.template_id, 'task': item.id, 'failed': item.status == 'error'}] }}"
+      loop: "{{ sj_finished | selectattr('end', 'ge', sj_lower) | selectattr('end', 'lt', sj_upper) | sort(attribute='id') }}"
       loop_control:
-        label: "{{ item.2.name }} #{{ item.0.id }}"
+        label: "{{ item.tpl_alias }} #{{ item.id }}"
       vars:
-        sj_age: "{{ (now(utc=true) - (item.0.end | regex_replace('(\\.[0-9]+)?Z$', '') | to_datetime('%Y-%m-%dT%H:%M:%S'))).total_seconds() }}"
-        sj_prev: "{{ item.1.status | default('none') }}"
-      when:
-        - item.0.end is string
-        - sj_age | float <= sj_window | float
-        - (item.0.status == 'error' and sj_prev != 'error') or (item.0.status == 'success' and sj_prev == 'error')
+        sj_finished: "{{ sj_tasks | selectattr('status', 'in', ['success', 'error']) | selectattr('end', 'string') | list }}"
+        # The status of the same template's finished run just before this one
+        sj_prev: >-
+          {{ (sj_finished | selectattr('project_id', 'equalto', item.project_id) | selectattr('template_id', 'equalto', item.template_id)
+              | selectattr('id', 'lt', item.id) | sort(attribute='id', reverse=true) | first | default({})).status | default('none') }}
+      when: (item.status == 'error' and sj_prev != 'error') or (item.status == 'success' and sj_prev == 'error')
 
-    # Runs still going, and the recent successful runs of their templates to compare against; usually there are none
-    - name: Collect the runs still in progress
+    # Usually empty: overdue checks only matter for runs still going
+    - name: List the runs in progress
       ansible.builtin.set_fact:
-        sj_active: "{{ sj_active | default([]) + sj_item_active }}"
-        sj_recent: "{{ sj_recent | default([]) + sj_item_recent }}"
-      loop: "{{ sj_runs.results }}"
-      loop_control:
-        label: "{{ item.item.project }}/{{ item.item.template }}"
-      # Worked out per template in vars like the pairing step above; a running task always has a start time and a successful one
-      # both times, so no attribute tests are needed (the string test failed to render on ansible-core 2.21)
-      vars:
-        sj_item_active: "{{ item.json | selectattr('status', 'in', ['running']) | list }}"
-        sj_item_recent: "{{ (item.json | selectattr('status', 'in', ['success']) | list)[:10] }}"
+        sj_active: "{{ sj_tasks | selectattr('status', 'equalto', 'running') | selectattr('start', 'string') | list }}"
+        sj_active_keys: "{{ sj_tasks | selectattr('status', 'equalto', 'running') | map(attribute='project_id') | map('string') | zip(sj_tasks | selectattr('status', 'equalto', 'running') | map(attribute='template_id') | map('string')) | map('join', '/') | list }}"
 
-    # The longest recent successful run per template, only for templates with a run in progress
+    # How long each busy template's last ten successful runs took, in seconds
     - name: Work out how long each busy template usually takes
       ansible.builtin.set_fact:
-        sj_usual: "{{ sj_usual | default({}) | combine({sj_key: [sj_usual[sj_key] | default(0), sj_took] | max}) }}"
-      loop: "{{ sj_recent | default([]) | selectattr('template_id', 'in', sj_active | default([]) | map(attribute='template_id') | list) | list }}"
+        sj_took: "{{ sj_took | default({}) | combine({sj_key: (sj_took | default({}))[sj_key] | default([]) + [sj_seconds | int]}) }}"
+      loop: "{{ sj_tasks | selectattr('status', 'equalto', 'success') | selectattr('end', 'string') | list }}"
       loop_control:
         label: "#{{ item.id }}"
       vars:
         sj_key: "{{ item.project_id }}/{{ item.template_id }}"
-        sj_took: >-
-          {{ ((item.end | regex_replace('(\.[0-9]+)?Z$', '') | to_datetime('%Y-%m-%dT%H:%M:%S'))
-              - (item.start | regex_replace('(\.[0-9]+)?Z$', '') | to_datetime('%Y-%m-%dT%H:%M:%S'))).total_seconds() | int }}
+        sj_seconds: "{{ ((item.end[:19] | to_datetime(sj_fmt)) - (item.start[:19] | to_datetime(sj_fmt))).total_seconds() }}"
+      when:
+        - sj_key in sj_active_keys
+        - ((sj_took | default({}))[sj_key] | default([]) | length) < 10
 
-    # Each overdue run counts once, in the window just after it passed its limit, so a hung run alerts once rather than every 15 minutes
+    # Each overdue run alerts once: in the run whose range contains the moment it passed its limit (the median times the factor, at least the floor)
     - name: Find runs taking far longer than usual
       ansible.builtin.set_fact:
-        sj_overdue: "{{ sj_overdue | default([]) + [{'name': item.tpl_alias | default('template ' ~ item.template_id), 'project': item.project_id, 'template': item.template_id, 'task': item.id, 'minutes': (sj_age | int) // 60, 'usual': (sj_usual[sj_key] | default(0) | int + 59) // 60}] }}"
-      loop: "{{ sj_active | default([]) }}"
+        sj_overdue: "{{ sj_overdue | default([]) + [{'name': item.tpl_alias, 'project': item.project_id, 'template': item.template_id, 'task': item.id, 'minutes': (sj_age_upper | int) // 60, 'usual': (sj_median | int + 59) // 60}] }}"
+      loop: "{{ sj_active }}"
       loop_control:
-        label: "#{{ item.id }}"
+        label: "{{ item.tpl_alias }} #{{ item.id }}"
       vars:
         sj_key: "{{ item.project_id }}/{{ item.template_id }}"
-        sj_age: "{{ (now(utc=true) - (item.start | regex_replace('(\\.[0-9]+)?Z$', '') | to_datetime('%Y-%m-%dT%H:%M:%S'))).total_seconds() }}"
-        sj_limit: "{{ [sj_overdue_floor | int, (sj_usual[sj_key] | default(0) | int) * (sj_overdue_factor | int)] | max }}"
+        sj_samples: "{{ (sj_took | default({}))[sj_key] | default([]) | sort }}"
+        sj_median: "{{ sj_samples[(sj_samples | length) // 2] if sj_samples | length > 0 else 0 }}"
+        sj_limit: "{{ [sj_overdue_floor | int, (sj_median | int) * (sj_overdue_factor | int)] | max }}"
+        sj_age_upper: "{{ ((sj_upper | to_datetime(sj_fmt)) - (item.start[:19] | to_datetime(sj_fmt))).total_seconds() }}"
+        sj_age_lower: "{{ ((sj_lower | to_datetime(sj_fmt)) - (item.start[:19] | to_datetime(sj_fmt))).total_seconds() }}"
       when:
-        - sj_age | float >= sj_limit | float
-        - sj_age | float < sj_limit | float + sj_window | float
+        - sj_age_upper | float >= sj_limit | float
+        - sj_age_lower | float < sj_limit | float
 
     # Nothing changed is the usual result, so it is only noted in the log
     - name: Report the result
       ansible.builtin.debug:
-        msg: "{{ (sj_events | default([]) | length) ~ ' change(s) and ' ~ (sj_overdue | default([]) | length) ~ ' overdue run(s) to post across ' ~ (sj_templates | default([]) | length) ~ ' scheduled template(s)' }}"
+        msg: >-
+          {{ (sj_events | default([]) | length) }} change(s) and {{ (sj_overdue | default([]) | length) }} overdue run(s) to post,
+          from {{ sj_lower }} to {{ sj_upper }} UTC across {{ sj_tasks | length }} recent run(s)
 
     # Red for a new failure, green for a recovery, each linking to the template's run history
     - name: Build a message per change
@@ -188,7 +168,7 @@
           {{ sj_embeds | default([]) + [{
                'title': '🟠 Running long: ' ~ item.name,
                'description': 'Run #' ~ item.task ~ ' has been running for ' ~ item.minutes ~ ' minutes'
-                 ~ ('; its recent successful runs took up to ' ~ item.usual ~ ' minutes' if item.usual > 0 else '; it has no recent successful run to compare with')
+                 ~ ('; its recent successful runs usually take ' ~ item.usual ~ ' minutes' if item.usual > 0 else '; it has no recent successful run to compare with')
                  ~ '. Check the last step in its output: a step with no new output is waiting on something that is not answering. Stop the run in Semaphore once you know why.',
                'url': sj_url ~ '/project/' ~ item.project ~ '/templates/' ~ item.template,
                'color': 15105570}] }}
@@ -196,7 +176,18 @@
       loop_control:
         label: "{{ item.name }} #{{ item.task }}"
 
-    # One post for the batch; Discord allows ten embeds per message
+    # After an outage the catch-up can find many changes; past Discord's limit the rest become one summary instead of a flood
+    - name: Sum up what doesn't fit in one message
+      ansible.builtin.set_fact:
+        sj_embeds: >-
+          {{ sj_embeds[:sj_max_embeds - 1] + [{
+               'title': '⚪ ' ~ (sj_embeds | length - sj_max_embeds + 1) ~ ' more change(s)',
+               'description': 'More runs changed state between ' ~ sj_lower ~ ' and ' ~ sj_upper ~ ' UTC than fit in one message. See the task history in Semaphore.',
+               'url': sj_url,
+               'color': 9807270}] }}
+      when: sj_embeds | default([]) | length > sj_max_embeds
+
+    # One post for the batch; a failed post fails this run, so the next run covers the same range again
     - name: Post the changes to Discord
       ansible.builtin.uri:
         url: "{{ sj_webhook }}"
@@ -204,7 +195,23 @@
         body_format: json
         body:
           username: Semaphore
-          embeds: "{{ sj_embeds[:10] }}"
+          embeds: "{{ sj_embeds }}"
         status_code: [200, 204]
       when: sj_embeds | default([]) | length > 0
       no_log: true
+
+    # Tells Kuma this job ran to the end; Kuma, which runs off the cluster, alerts when the pings stop
+    - name: Ping the Uptime Kuma push monitor
+      ansible.builtin.uri:
+        url: "{{ sj_push_url }}"
+        method: GET
+        status_code: 200
+      when: sj_push_url | default('') | length > 0
+      # The URL carries the monitor's push token
+      no_log: true
+
+    # Without the push URL nothing notices this job stopping, so the gap is shown in every run
+    - name: Warn when the push monitor isn't set up
+      ansible.builtin.debug:
+        msg: "No JOB_ALERTS_PUSH_URL at {{ vault_uptime_kuma_path | default('uptime-kuma') }} in Vault, so Uptime Kuma can't tell when this job stops running."
+      when: sj_push_url | default('') | length == 0
