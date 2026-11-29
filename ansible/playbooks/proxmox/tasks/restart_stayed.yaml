@@ -1,0 +1,76 @@
+---
+# Starts the guests a run shut down on this node, for update_node.yaml (always, even after a failure) and recovery mode in update-proxmox.yaml
+# Needs: proxmox_node; the guests come from proxmox_stayed, or from the record on the node when proxmox_restart_from_record is true
+# A guest that is already running (e.g. by start-on-boot) is left alone; once every guest runs, the record is deleted
+
+# The record an earlier run wrote before shutting guests down
+- name: Look for a record of stopped guests
+  ansible.builtin.stat:
+    path: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') }}"
+  register: proxmox_record_file
+
+- name: Read the record
+  ansible.builtin.slurp:
+    src: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') }}"
+  register: proxmox_record
+  when:
+    - proxmox_restart_from_record | default(false) | bool
+    - proxmox_record_file.stat.exists
+
+# The guests to bring back: the recorded ones in recovery mode, otherwise the ones this run shut down
+- name: Decide which guests to start
+  ansible.builtin.set_fact:
+    proxmox_to_start: >-
+      {{ (proxmox_record.content | b64decode | from_json)
+         if (proxmox_restart_from_record | default(false) | bool and proxmox_record_file.stat.exists)
+         else (proxmox_stayed | default([])) }}
+
+- name: Report a node with nothing to start
+  ansible.builtin.debug:
+    msg: "{{ proxmox_node }}: no guests to start."
+  when: proxmox_to_start | length == 0
+
+# Only guests that are not already running
+- name: Read the guests' status
+  ansible.builtin.command:
+    argv: [pvesh, get, "/nodes/{{ proxmox_node }}/{{ item.type }}/{{ item.vmid }}/status/current", --output-format, json]
+  loop: "{{ proxmox_to_start }}"
+  loop_control:
+    label: "{{ item.name | default(item.vmid) }}"
+  register: proxmox_to_start_status
+  changed_when: false
+  check_mode: false
+
+# Every guest gets its start attempt even if one fails; failures are reported together below
+- name: Start the guests
+  ansible.builtin.command:
+    argv: ["{{ 'qm' if item.item.type == 'qemu' else 'pct' }}", start, "{{ item.item.vmid }}"]
+  loop: "{{ proxmox_to_start_status.results }}"
+  loop_control:
+    label: "{{ item.item.name | default(item.item.vmid) }}"
+  register: proxmox_start_results
+  changed_when: proxmox_start_results.rc == 0
+  failed_when: false
+  when: (item.stdout | from_json).status != 'running'
+
+- name: Note the guests that did not start
+  ansible.builtin.set_fact:
+    proxmox_start_failed: >-
+      {{ proxmox_start_results.results | selectattr('rc', 'defined') | rejectattr('rc', 'equalto', 0)
+         | map(attribute='item.item') | map(attribute='name', default='') | list }}
+
+# The record goes once nothing is left to start, so the next recovery run finds nothing
+- name: Delete the record
+  ansible.builtin.file:
+    path: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') }}"
+    state: absent
+  when: proxmox_start_failed | length == 0
+
+- name: Require every guest to be running again
+  ansible.builtin.assert:
+    that:
+      - proxmox_start_failed | length == 0
+    fail_msg: >-
+      {{ proxmox_node }}: {{ proxmox_start_failed | join(', ') }} did not start. The record is kept, so a run with proxmox_recover=true
+      tries again once the cause is fixed.
+    quiet: true

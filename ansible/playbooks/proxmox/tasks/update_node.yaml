@@ -1,5 +1,6 @@
 ---
 # Updates one node for update-proxmox.yaml: checks quorum, skips a node with nothing to install, empties it when it will reboot, upgrades, reboots, and restarts the guests that stayed
+# The guests it shuts down are always started again, even when a later step fails
 
 # Proxmox knows the node by its hostname
 - name: Record the node's name
@@ -53,59 +54,70 @@
     - not (proxmox_has_updates | bool)
     - not (proxmox_will_reboot | bool)
 
-# Guests only need to move when the node is about to go down
-- name: Empty the node before its reboot
-  ansible.builtin.include_tasks: evacuate.yaml
-  when: proxmox_will_reboot | bool
+# The login certificate is signed once per run; a node that starts with too little of it left could lose the login mid-reboot
+- name: Read the login certificate's expiry
+  ansible.builtin.command:
+    argv: [ssh-keygen, -L, -f, "{{ hostvars['localhost'].proxmox_cert_path }}/id_ed25519-cert.pub"]
+  register: proxmox_cert_info
+  delegate_to: localhost
+  changed_when: false
+  check_mode: false
+  when:
+    - proxmox_will_reboot | bool
+    - hostvars['localhost'].proxmox_cert_path is defined
 
-# Proxmox needs a full upgrade, since new releases replace and add packages
-- name: Upgrade the packages
-  ansible.builtin.apt:
-    upgrade: dist
-    autoremove: false
-  when: proxmox_has_updates | bool
+- name: Require enough certificate lifetime for this node
+  ansible.builtin.assert:
+    that:
+      - proxmox_cert_left > (proxmox_cert_min_left | default(1200) | int)
+    fail_msg: >-
+      The login certificate has {{ proxmox_cert_left }} s left, less than the {{ proxmox_cert_min_left | default(1200) }} s a node's
+      evacuation and reboot can take. Nothing was changed on {{ proxmox_node }}; run the remaining nodes in a new run.
+    quiet: true
+  vars:
+    proxmox_cert_left: >-
+      {{ ((proxmox_cert_info.stdout | regex_search('Valid: from \S+ to (\S+)', '\1') | first) | to_datetime('%Y-%m-%dT%H:%M:%S')
+          - now()).total_seconds() | int }}
+  when: proxmox_cert_info.stdout is defined
 
-# The node is empty by now, apart from the guests that stayed and were shut down
-- name: Reboot the node
-  when: proxmox_will_reboot | bool
+# Everything that moves or stops guests, with the guests that stayed always started again afterwards
+- name: Empty, upgrade and reboot the node
   block:
-    # Long timeout, since shutting down can take a while
-    - name: Reboot
-      ansible.builtin.reboot:
-        reboot_timeout: 1800
+    # Guests only need to move when the node is about to go down
+    - name: Empty the node before its reboot
+      ansible.builtin.include_tasks: evacuate.yaml
+      when: proxmox_will_reboot | bool
 
-    # The next node only starts once this one has rejoined and the cluster is quorate again
-    - name: Wait for the cluster to be whole again
-      ansible.builtin.command:
-        argv: [pvecm, status]
-      register: proxmox_post
-      changed_when: false
-      failed_when: false
-      # Read-only, so a dry run checks quorum too instead of waiting on a skipped command
-      check_mode: false
-      retries: 30
-      delay: 10
-      until: proxmox_post.rc != 0 or proxmox_post.stdout is search('Quorate:\\s+Yes')
+    # Proxmox needs a full upgrade, since new releases replace and add packages
+    - name: Upgrade the packages
+      ansible.builtin.apt:
+        upgrade: dist
+        autoremove: false
+      when: proxmox_has_updates | bool
 
-    # Only the guests that were running before, and only if their start-on-boot has not already started them
-    - name: Read the status of the guests that stayed
-      ansible.builtin.command:
-        argv: [pvesh, get, "/nodes/{{ proxmox_node }}/{{ item.type }}/{{ item.vmid }}/status/current", --output-format, json]
-      loop: "{{ proxmox_stayed }}"
-      loop_control:
-        label: "{{ item.name | default(item.vmid) }}"
-      register: proxmox_stayed_status
-      changed_when: false
-      check_mode: false
+    # The node is empty by now, apart from the guests that stayed and were shut down
+    - name: Reboot the node
+      ansible.builtin.include_tasks: reboot_node.yaml
+      when:
+        - proxmox_will_reboot | bool
+        - not ansible_check_mode
 
-    # Brings back what was shut down for the reboot
+    # A dry run can't reboot, so it says what it would do
+    - name: Report the reboot a dry run skips
+      ansible.builtin.debug:
+        msg: "{{ proxmox_node }} would reboot here."
+      when:
+        - proxmox_will_reboot | bool
+        - ansible_check_mode
+
+  always:
+    # Runs after a failure too; skipped when this node shut nothing down
     - name: Start the guests that stayed
-      ansible.builtin.command:
-        argv: ["{{ 'qm' if item.item.type == 'qemu' else 'pct' }}", start, "{{ item.item.vmid }}"]
-      loop: "{{ proxmox_stayed_status.results }}"
-      loop_control:
-        label: "{{ item.item.name | default(item.item.vmid) }}"
-      when: (item.stdout | from_json).status != 'running'
+      ansible.builtin.include_tasks: restart_stayed.yaml
+      when:
+        - proxmox_will_reboot | bool
+        - proxmox_stayed | length > 0
+        - not ansible_check_mode
 
 # What happened on this node
 - name: Report the node

@@ -161,10 +161,69 @@
     loop_var: proxmox_guest
     label: "{{ proxmox_guest.name | default(proxmox_guest.vmid) }}"
 
-# A clean shutdown, so the guest's own services stop properly; it is started again after the reboot
+# Written to the node before anything is shut down, so a run that dies later can still restart them (proxmox_recover=true);
+# guests an earlier, unrecovered run recorded are kept in the list
+- name: Read an earlier record of stopped guests
+  ansible.builtin.slurp:
+    src: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') }}"
+  register: proxmox_old_record
+  failed_when: false
+  when: proxmox_stayed | length > 0
+
+- name: Make the record's directory
+  ansible.builtin.file:
+    path: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') | dirname }}"
+    state: directory
+    mode: "0700"
+  when: proxmox_stayed | length > 0
+
+- name: Record the guests about to be shut down
+  ansible.builtin.copy:
+    content: >-
+      {{ ((((proxmox_old_record.content | b64decode | from_json) if proxmox_old_record.content is defined else [])
+            | rejectattr('vmid', 'in', proxmox_stayed | map(attribute='vmid') | list) | list)
+          + (proxmox_stayed | map('dict2items') | map('selectattr', 'key', 'in', ['vmid', 'name', 'type']) | map('items2dict') | list))
+         | to_nice_json }}
+    dest: "{{ proxmox_stopped_record | default('/var/lib/proxmox-update/stopped-guests.json') }}"
+    mode: "0600"
+  when: proxmox_stayed | length > 0
+
+# A clean shutdown first, so the guest's own services stop properly; a guest that ignores it is stopped hard after the timeout
+# (proxmox_force_stop, default true) rather than failing the run half-way; it is started again after the reboot
 - name: Shut down the guests that stay
   ansible.builtin.command:
-    argv: ["{{ 'qm' if item.type == 'qemu' else 'pct' }}", shutdown, "{{ item.vmid }}", --timeout, "{{ proxmox_shutdown_timeout | default(300) }}"]
+    argv: >-
+      {{ ['qm' if item.type == 'qemu' else 'pct', 'shutdown', item.vmid | string, '--timeout', proxmox_shutdown_timeout | default(300) | string]
+         + (['--forceStop', '1'] if proxmox_force_stop | default(true) | bool else []) }}
   loop: "{{ proxmox_stayed }}"
   loop_control:
     label: "{{ item.name | default(item.vmid) }}"
+  register: proxmox_shutdowns
+  changed_when: true
+  failed_when: false
+
+# Proxmox's own state decides, not the shutdown command's exit code
+- name: Read the status of the guests that stay
+  ansible.builtin.command:
+    argv: [pvesh, get, "/nodes/{{ proxmox_node }}/{{ item.type }}/{{ item.vmid }}/status/current", --output-format, json]
+  loop: "{{ proxmox_stayed }}"
+  loop_control:
+    label: "{{ item.name | default(item.vmid) }}"
+  register: proxmox_stayed_after
+  changed_when: false
+  check_mode: false
+
+# Without force-stop, a guest still running stops the run here, before the upgrade; the guests already shut down are restarted
+- name: Require the guests that stay to be stopped
+  ansible.builtin.assert:
+    that:
+      - proxmox_still_running | length == 0
+    fail_msg: >-
+      {{ proxmox_still_running | join(', ') }} did not shut down within {{ proxmox_shutdown_timeout | default(300) }} s
+      {{ '' if proxmox_force_stop | default(true) | bool else '(force-stop is off) ' }}on {{ proxmox_node }}. Nothing was upgraded;
+      the guests shut down so far are started again.
+  vars:
+    proxmox_still_running: >-
+      {{ proxmox_stayed_after.results | selectattr('stdout', 'defined')
+         | selectattr('stdout', 'search', '"status"\s*:\s*"running"') | map(attribute='item.name') | list }}
+  when: not ansible_check_mode
