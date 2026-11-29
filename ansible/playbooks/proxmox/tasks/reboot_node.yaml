@@ -1,0 +1,84 @@
+---
+# Reboots one node for update_node.yaml and waits until it is back, in visible steps with their own timeouts
+# The reboot is scheduled a few seconds out so the SSH session ends cleanly, the wait for the node to go down and come back
+# runs from the runner without SSH, and the old connection is dropped before logging in again to the new boot
+
+# A different boot ID afterwards proves the node really rebooted
+- name: Read the boot ID
+  ansible.builtin.slurp:
+    src: /proc/sys/kernel/random/boot_id
+  register: proxmox_boot_before
+
+# Detached from this session, so the SSH connection never hangs on a host that is going away
+- name: Schedule the reboot
+  ansible.builtin.command:
+    argv: [systemd-run, --on-active=5, --unit=ansible-proxmox-reboot, /bin/systemctl, reboot]
+  changed_when: true
+
+# Shutting down can take a while; the SSH port closing marks the node as gone
+- name: Wait for the node to go down
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ ansible_port | default(22) }}"
+    state: stopped
+    timeout: "{{ proxmox_reboot_timeout | default(1800) }}"
+  delegate_to: localhost
+  become: false
+
+- name: Wait for the node to come back
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ ansible_port | default(22) }}"
+    state: started
+    delay: 10
+    timeout: "{{ proxmox_reboot_timeout | default(1800) }}"
+  delegate_to: localhost
+  become: false
+  register: proxmox_node_back
+  failed_when: false
+
+# A node that powers off instead of rebooting stays down; say so instead of a bare timeout
+- name: Require the node to be back
+  ansible.builtin.assert:
+    that:
+      - proxmox_node_back is not failed
+      - proxmox_node_back.state | default('') == 'started'
+    fail_msg: >-
+      {{ inventory_hostname }} did not come back within {{ proxmox_reboot_timeout | default(1800) }} s after its reboot (it may have powered off).
+      Power it on, then run again with proxmox_recover=true to start the guests it shut down.
+    quiet: true
+
+# The old SSH connection belongs to the previous boot
+- name: Drop the old connection
+  ansible.builtin.meta: reset_connection
+
+# The SSH port opens before logins work; a failure here points at the login (key or certificate), not the node
+- name: Log in again
+  ansible.builtin.wait_for_connection:
+    delay: 5
+    timeout: "{{ proxmox_reconnect_timeout | default(300) }}"
+
+- name: Read the new boot ID
+  ansible.builtin.slurp:
+    src: /proc/sys/kernel/random/boot_id
+  register: proxmox_boot_after
+
+- name: Require a new boot
+  ansible.builtin.assert:
+    that:
+      - proxmox_boot_after.content != proxmox_boot_before.content
+    fail_msg: "{{ inventory_hostname }} answers, but with the same boot ID: the reboot did not happen."
+    quiet: true
+
+# The next node only starts once this one has rejoined and the cluster is quorate again
+- name: Wait for the cluster to be whole again
+  ansible.builtin.command:
+    argv: [pvecm, status]
+  register: proxmox_post
+  changed_when: false
+  failed_when: false
+  # Read-only, so a dry run checks quorum too instead of waiting on a skipped command
+  check_mode: false
+  retries: 30
+  delay: 10
+  until: proxmox_post.rc != 0 or proxmox_post.stdout is search('Quorate:\\s+Yes')

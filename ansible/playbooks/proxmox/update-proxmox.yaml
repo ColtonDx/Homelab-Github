@@ -3,10 +3,98 @@
 # Emptying: running VMs live-migrate to the node with most free memory that has their disks' storage, containers restart-migrate, HA guests move through ha-manager, and guests that should stay are shut down and started again
 # Stay in place: guests tagged with one of proxmox_stay_tags (default talos: cluster nodes kept one per host), listed in proxmox_stay_names (names or VM IDs), or using PCI or USB passthrough
 # Optional: proxmox_reboot_always=true reboots even without updates, proxmox_rebalance=false leaves migrated guests where they went, target_hosts (default proxmox) to update some nodes
+# Optional: proxmox_shutdown_timeout (default 300 s) per guest that stays, after which proxmox_force_stop (default true) stops it hard instead of failing the run
+# Optional: proxmox_reboot_timeout (default 1800 s) for a node to go down and come back, proxmox_reconnect_timeout (default 300 s) to log in again after it,
+# proxmox_cert_min_left (default 1200 s) of login certificate a node must have left before it starts, proxmox_stopped_record (default /var/lib/proxmox-update/stopped-guests.json)
+# Recovery: proxmox_recover=true changes nothing but starts the guests an earlier run shut down and never restarted (as recorded on each node)
+
+# A pattern that matches no node would otherwise "succeed" having done nothing
+- name: Check the run's targets
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    proxmox_all_nodes: "{{ query('ansible.builtin.inventory_hostnames', proxmox_group | default('proxmox')) }}"
+    proxmox_targets: "{{ query('ansible.builtin.inventory_hostnames', target_hosts | default('proxmox')) | intersect(proxmox_all_nodes) }}"
+
+  tasks:
+    - name: Require at least one node to match
+      ansible.builtin.assert:
+        that:
+          - proxmox_targets | length > 0
+        fail_msg: >-
+          target_hosts '{{ target_hosts | default('proxmox') }}' matches no Proxmox node. Valid names: {{ proxmox_all_nodes | join(', ') }}.
+          Nothing was changed.
+        success_msg: "Nodes in this run: {{ proxmox_targets | join(', ') }}"
+      tags: [always]
 
 # Logs in with a Vault-signed certificate when the inventory turns that on
 - name: Sign the SSH certificate
   ansible.builtin.import_playbook: ssh-certificate.yaml
+
+# Recovery mode only: start what an earlier, interrupted run left shut down, then stop
+- name: Recover guests an earlier run left stopped
+  hosts: "{{ target_hosts | default('proxmox') }}"
+  become: true
+  gather_facts: true
+  gather_subset: [min]
+
+  tasks:
+    - name: Skip this play outside recovery mode
+      ansible.builtin.meta: end_play
+      when: not proxmox_recover | default(false) | bool
+
+    - name: Restart the recorded guests
+      ansible.builtin.include_tasks: tasks/restart_stayed.yaml
+      vars:
+        proxmox_node: "{{ ansible_facts.hostname }}"
+        proxmox_restart_from_record: true
+
+# Before anything moves: what each node has to install, so a run with nothing to do stops here
+- name: Check for pending updates
+  hosts: "{{ target_hosts | default('proxmox') }}"
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Skip the check in recovery mode
+      ansible.builtin.meta: end_play
+      when: proxmox_recover | default(false) | bool
+
+    # Fresh package lists, so the count is accurate
+    - name: Refresh the package lists
+      ansible.builtin.apt:
+        update_cache: true
+      changed_when: false
+
+    # apt's own simulation of the upgrade
+    - name: List the pending updates
+      ansible.builtin.command:
+        argv: [apt-get, --simulate, --quiet, dist-upgrade]
+      register: proxmox_preflight
+      changed_when: false
+      check_mode: false
+
+    - name: Report the pending updates
+      ansible.builtin.debug:
+        msg: "{{ proxmox_preflight.stdout_lines | select('match', '^Inst ') | list | length }} package(s) to install on {{ inventory_hostname }}"
+
+    # Only a forced reboot makes a run with nothing to install worth doing; kept on localhost for the plays below
+    - name: Decide whether the run has anything to do # noqa: run-once[task] the playbook never uses the free strategy
+      ansible.builtin.set_fact:
+        proxmox_run_has_work: >-
+          {{ (proxmox_reboot | default(false) | bool and proxmox_reboot_always | default(false) | bool)
+             or (ansible_play_hosts | map('extract', hostvars, ['proxmox_preflight', 'stdout_lines']) | flatten | select('match', '^Inst ') | list | length > 0) }}
+      delegate_to: localhost
+      delegate_facts: true
+      run_once: true
+
+    - name: Report a run with nothing to do # noqa: run-once[task] the playbook never uses the free strategy
+      ansible.builtin.debug:
+        msg: "Every node in this run is up to date and no reboot was forced; nothing was moved or changed."
+      run_once: true
+      when: not hostvars['localhost'].proxmox_run_has_work | bool
 
 # One node at a time, so the cluster never loses more than one member and guests always have somewhere to go
 - name: Update the Proxmox nodes
@@ -16,6 +104,11 @@
   serial: 1
 
   tasks:
+    # Recovery runs and runs with nothing to install end before anything moves
+    - name: Stop when there is nothing to do
+      ansible.builtin.meta: end_play
+      when: proxmox_recover | default(false) | bool or not hostvars['localhost'].proxmox_run_has_work | default(true) | bool
+
     # Quorum check, upgrade check, evacuation, upgrade, reboot and restart of the guests that stayed
     - name: Update this node
       ansible.builtin.include_tasks: tasks/update_node.yaml
@@ -28,6 +121,10 @@
   gather_subset: [min]
 
   tasks:
+    - name: Stop when there is nothing to do
+      ansible.builtin.meta: end_play
+      when: proxmox_recover | default(false) | bool or not hostvars['localhost'].proxmox_run_has_work | default(true) | bool
+
     # Run once for the whole cluster, from whichever node currently holds each guest
     - name: Rebalance the guests
       ansible.builtin.include_tasks: tasks/rebalance.yaml
