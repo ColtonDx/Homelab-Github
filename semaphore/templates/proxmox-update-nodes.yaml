@@ -53,6 +53,17 @@ survey_vars:
         value: 'false'
       - name: 'Yes'
         value: 'true'
+  - name: proxmox_recover
+    title: Recover only
+    description: Changes nothing; only starts the guests an earlier, interrupted run shut down and never restarted
+    type: enum
+    required: true
+    default_value: 'false'
+    values:
+      - name: 'No'
+        value: 'false'
+      - name: 'Yes'
+        value: 'true'
   - name: proxmox_rebalance
     title: Move guests back afterwards
     description: Returns every migrated guest to the node it started on
