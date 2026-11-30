@@ -73,8 +73,9 @@ resource "proxmox_vm_qemu" "gitlab" {
   cpu {
     cores   = var.cores
     sockets = 1
-    type    = "host"
-    numa    = false
+    # A fixed CPU model every node supports, so the VM can live-migrate between hosts with different CPUs ("host" cannot)
+    type = "x86-64-v3"
+    numa = false
   }
 
   # Console over the serial port, which cloud images expect
