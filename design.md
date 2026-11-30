@@ -21,14 +21,16 @@ The same rule applies to the foundation beneath them:
 
 Every layer is backed up independently, so any application, VM or host can be restored at whichever level fits the failure. This creates overlap between backups, and that overlap is intentional: if one layer's backup is missing or corrupt, the layer above or below it can still recover the data.
 
+How to run, test and restore each backup is in [docs/backups.md](docs/backups.md).
+
 ### By layer
 
 | Layer | What | How |
 |---|---|---|
 | Application | Docker Apps | Volume-level backups via Docker Volume Backup Manager |
-| Application | VM Apps | Each application's native backup tool, run by Ansible. Where the native tool omits configuration or secrets, Ansible backs those up alongside it. Built so far: Plex, and GitLab's configuration; planned: GitLab's data, KASM, Hashicorp Vault |
+| Application | VM Apps | Each application's native backup tool, run by Ansible. Where the native tool omits configuration or secrets, Ansible backs those up alongside it. Built so far: Plex, GitLab (data and configuration), Hashicorp Vault; planned: KASM |
 | Application | Kubernetes Apps | Persistent Volume Claims backed up via Longhorn |
-| Configuration | Appliances: devices whose state is defined by their configuration rather than by an operating system, whether physical or virtual (OPNsense, Brocade switches, TrueNAS) | Each appliance's native configuration export (planned) |
+| Configuration | Appliances: devices whose state is defined by their configuration rather than by an operating system, whether physical or virtual (OPNsense, Brocade switches, TrueNAS) | Each appliance's native configuration export (built so far: OPNsense; planned: the switches, TrueNAS) |
 | Hypervisor | Proxmox Virtual Machines | Proxmox VM backups |
 | Configuration in Git | Application configuration that is useful to others: Semaphore task templates, the Homepage dashboard | Kept in this repo with site values replaced by inventory variables or generic examples, so it doubles as a backup and as a reusable example |
 
