@@ -24,6 +24,8 @@ Stacks are deployed by Semaphore, which runs the playbooks in `ansible/playbooks
 - **deploy-stack.yaml** creates or redeploys the stack in Portainer as a Git stack. It can also add the Nginx Proxy Manager host and register the backup job, and it pushes any `config/` folder into the running container.
 - **update-stack.yaml** backs the stack up, pulls newer images, and checks the containers come back healthy.
 
+A published app also gets a tile in `docker/homepage/config/services.yaml.j2`, which reaches Homepage on the next `push-config.yaml` run.
+
 Portainer pulls the compose file from this repo, so every change goes through Git. Don't edit stacks in the Portainer UI.
 
 ## Secrets
