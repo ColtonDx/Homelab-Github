@@ -53,7 +53,8 @@ resource "proxmox_vm_qemu" "clone" {
   cpu {
     cores   = var.cores
     sockets = var.vcpus
-    type    = "host"
+    # A fixed CPU model every node supports, so the VM can live-migrate between hosts with different CPUs ("host" cannot)
+    type = "x86-64-v3"
   }
 
   serial {
