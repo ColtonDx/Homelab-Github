@@ -60,7 +60,7 @@ Each is verified against a sha256 or fingerprint recorded in this repository, no
 | Kasm Workspaces | 1.19.0 | `ansible/playbooks/deployment/app-kasm.yaml` | sha256 per release in `kasm_release_checksums` |
 | Semaphore runner | 2.20.23 | `ansible/playbooks/deployment/semaphore-runner.yaml` | sha256 per version and CPU in `runner_checksums` |
 | Terraform (runner) | 1.16.4 | same | sha256 from HashiCorp's GPG-signed checksum list |
-| talosctl, kubectl (runner) | 1.14.1, 1.37.1 | same | sha256 per version and CPU |
+| talosctl, kubectl (runner) | 1.14.6, 1.37.2 | same | sha256 per version and CPU |
 | Proxmox Terraform provider | 3.0.2-rc06 | `.terraform.lock.hcl` in each `terraform/proxmox/*` project | provider hashes for every platform |
 | Monitoring stack (Grafana, Loki, Prometheus, Alloy, Proxmox exporter, gateway, OPNsense exporter, GeoIP updater) | see role defaults | `ansible/roles/monitoring_server/defaults/main.yaml`, `ansible/roles/monitoring_client/defaults/main.yaml` | exact version tags (gateway, OPNsense exporter and GeoIP updater also by digest); Alloy packages from Grafana's signed APT repository |
 | APT repository keys (Docker, Grafana, HashiCorp, GitLab) | n/a | `apt_key_fingerprints` where each key is added | key fingerprint, checked by `ansible/tasks/apt_signing_key.yaml` |
