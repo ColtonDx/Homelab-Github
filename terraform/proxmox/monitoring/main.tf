@@ -113,6 +113,9 @@ resource "proxmox_vm_qemu" "monitoring" {
     macaddr = var.mac_address != "" ? var.mac_address : null
   }
 
+  # Never reboot the VM to apply a change; changes that need one wait for a planned shutdown and start
+  automatic_reboot = false
+
   lifecycle {
     # The template only matters at creation
     ignore_changes = [clone, full_clone]
