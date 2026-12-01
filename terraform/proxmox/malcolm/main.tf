@@ -131,6 +131,9 @@ resource "proxmox_vm_qemu" "malcolm" {
     firewall = false
   }
 
+  # Never reboot the VM to apply a change; changes that need one wait for a planned shutdown and start
+  automatic_reboot = false
+
   lifecycle {
     # Destroying Malcolm takes its indexed traffic and stored PCAP with it, so Terraform must never do it
     prevent_destroy = true

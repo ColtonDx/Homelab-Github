@@ -99,6 +99,9 @@ resource "proxmox_vm_qemu" "clone" {
     bridge = var.bridge
   }
 
+  # Never reboot the VM to apply a change; changes that need one wait for a planned shutdown and start
+  automatic_reboot = false
+
   # The template only matters at creation, so a re-run with a different one must not rebuild the VM
   lifecycle {
     ignore_changes = [clone, full_clone]

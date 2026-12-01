@@ -118,4 +118,7 @@ resource "proxmox_vm_qemu" "talos_node" {
     bridge  = var.bridge
     macaddr = each.value.mac_address
   }
+
+  # Never reboot the VM to apply a change; changes that need one wait for a planned shutdown and start
+  automatic_reboot = false
 }
