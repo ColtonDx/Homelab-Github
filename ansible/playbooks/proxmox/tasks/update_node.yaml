@@ -60,6 +60,8 @@
     argv: [ssh-keygen, -L, -f, "{{ hostvars['localhost'].proxmox_cert_path }}/id_ed25519-cert.pub"]
   register: proxmox_cert_info
   delegate_to: localhost
+  # Runs on the runner as the job's own user, which owns the certificate; the node play's sudo doesn't apply there
+  become: false
   changed_when: false
   check_mode: false
   when:
