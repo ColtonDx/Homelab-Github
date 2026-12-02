@@ -19,7 +19,7 @@
             container: semaphore
         - Hashicorp Vault:
             href: {{ host_url('hashicorp-vault') }}
-            icon: hashicorp-vault.png
+            icon: sh-hashicorp-vault
             description: Secrets Management
             siteMonitor: {{ host_url('hashicorp-vault') }}
         - Nginx Proxy Manager:
@@ -64,7 +64,7 @@
             description: Two Factor Authentication
         - Vaultwarden:
             href: https://vault.{{ docker_domain }}/
-            icon: bitwarden.png
+            icon: sh-vaultwarden
             description: Password Manager
             siteMonitor: https://vault.{{ docker_domain }}
 
@@ -83,7 +83,7 @@
             siteMonitor: {{ host_url('kasm') }}
         - Rancher:
             href: https://rancher.{{ kube_domain }}
-            icon: rancher.png
+            icon: sh-rancher
             description: Kubernetes Management
             siteMonitor: https://rancher.{{ kube_domain }}
     - Compute:
@@ -137,7 +137,7 @@
             siteMonitor: https://longhorn.{{ kube_domain }}
         - DVBMv3:
             href: https://dvbm3.{{ docker_domain }}
-            icon: backblaze.svg
+            icon: sh-backblaze
             description: Docker Volume Backups
             server: my-docker
             container: dvbmv3
@@ -175,7 +175,7 @@
     - Automation and Monitoring:
         - Home Assistant:
             href: {{ host_url('home-assistant') }}
-            icon: home-assistant.svg
+            icon: sh-home-assistant
             description: Home Automation Platform
             siteMonitor: {{ host_url('home-assistant') }}
         - Agent Manager:
@@ -266,7 +266,7 @@
         description: Single Pane of Glass - Media Management
     - Plex:
         href: https://app.plex.tv/desktop/#!/
-        icon: plex.png
+        icon: sh-plex
         description: Media Server
         siteMonitor: {{ host_url('plex') }}
         widget:
