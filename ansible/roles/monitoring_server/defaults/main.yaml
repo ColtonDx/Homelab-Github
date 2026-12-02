@@ -3,7 +3,7 @@
 monitoring_server_dir: /opt/monitoring
 
 # Image versions, pinned so upgrades are deliberate changes
-monitoring_server_grafana_version: "13.3.1"
+monitoring_server_grafana_version: "13.3.2"
 monitoring_server_loki_version: "3.7.10"
 monitoring_server_prometheus_version: "v3.16.0"
 monitoring_server_alloy_version: "v1.22.0"
