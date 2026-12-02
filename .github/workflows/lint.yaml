@@ -85,10 +85,10 @@ jobs:
   kubernetes:
     runs-on: ubuntu-latest
     env:
-      KUSTOMIZE_VERSION: 5.8.1
+      KUSTOMIZE_VERSION: 5.8.3
       KUBECONFORM_VERSION: 0.8.0
       # sha256 of each release archive, from the projects' published checksums; a version bump needs these updated too
-      KUSTOMIZE_SHA256: 029a7f0f4e1932c52a0476cf02a0fd855c0bb85694b82c338fc648dcb53a819d
+      KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
       KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
     steps:
       # The repo at the pushed commit
