@@ -2,8 +2,8 @@
 # Rendered by ansible/playbooks/portainer/push-config.yaml; apps are built from domain, and hosts and devices use the homepage_url set on that inventory host
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
 {% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
-{# Icons come from the homepage-icons stack, so the dashboard loads no images from public CDNs #}
-{% set icons_url = 'https://homepage-icons.' ~ docker_domain ~ '/icons' %}
+{# Icons come from the site's own icon repository (inventory homepage.icons_url), so the dashboard loads no images from public CDNs #}
+{% set icons_url = homepage.icons_url | default(undefined) | mandatory('Set homepage.icons_url in the inventory') %}
 {% macro host_url(host) %}{{ (hostvars[host] | default({})).homepage_url | default(undefined) | mandatory('Set homepage_url on inventory host ' ~ host) }}{% endmacro %}
 #
 - Column 1:

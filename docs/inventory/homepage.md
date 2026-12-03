@@ -2,8 +2,6 @@
 
 What you can set in the inventory to change what Homepage shows. Everything else (layout, names, icons) is in `docker/homepage/config/`.
 
-Icons are served by the `homepage-icons` stack at `https://homepage-icons.<docker_subdomain>.<domain>/icons/`, so deploy that stack before pushing the config. Icon lines name a file there (e.g. `{{ icons_url }}/proxmox.png`); to add one, add it to the homepage-icons image first.
-
 ## Under `all: vars:`
 
 | Variable | What it changes |
@@ -12,6 +10,7 @@ Icons are served by the `homepage-icons` stack at `https://homepage-icons.<docke
 | `docker_subdomain` | Docker app links: `https://<app>.<docker_subdomain>.<domain>` |
 | `homepage.title` | The page title |
 | `homepage.kubernetes_subdomain` | Kubernetes app links (Rancher, Longhorn): `https://<app>.<subdomain>.<domain>` |
+| `homepage.icons_url` | Where the icon files are fetched from: a folder URL the browser can reach, e.g. a public Git repository's raw `icons/` folder. Each icon line names a file there (`proxmox.png`, `sh-plex.png`, `mdi-sword.svg`) |
 | `homepage.weather` | The weather widget: `label`, `latitude`, `longitude`, `timezone` |
 
 ## On a host
@@ -31,6 +30,7 @@ all:
     docker_subdomain: apps
     homepage:
       title: My Homepage
+      icons_url: https://git.example.com/me/homepage-icons/-/raw/main/icons
       weather: { label: Home, latitude: 0.0, longitude: 0.0, timezone: UTC }
 
 plex:
