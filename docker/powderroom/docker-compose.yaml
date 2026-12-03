@@ -1,0 +1,47 @@
+services:
+  # Shared reloading ledger for a few friends: who bought, loaded and owes what (built by the development group)
+  powderroom:
+    container_name: powderroom
+    restart: unless-stopped
+    # GITLAB_REGISTRY is the GitLab container registry host, e.g. registry.example.com
+    # Tracks latest; Portainer's GitOps update re-pulls it so new releases deploy automatically
+    image: ${GITLAB_REGISTRY}/development/powderroom:latest
+    networks:
+      - reverseproxy-nw
+    environment:
+      - TZ=America/Chicago
+      - SECRET_KEY=${POWDERROOM_SECRET_KEY} # Signs session cookies
+      - ADMIN_PASSWORD=${POWDERROOM_ADMIN_PASSWORD} # First administrator only; later changes are made in the app
+      - COOKIE_SECURE=1 # Served over HTTPS by the reverse proxy
+    volumes:
+      - data:/data # SQLite database
+    security_opt:
+      - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
+    cap_drop:
+      - ALL # Runs as an unprivileged user on an unprivileged port, so it needs no capabilities
+    healthcheck: # Unauthenticated health endpoint; an unhealthy container shows in Portainer and Kuma's container check
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m # A runaway process cannot take the host's memory
+    pids_limit: 200 # Nor fork without limit
+    logging: # Rotate container logs so they cannot fill the disk
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    labels:
+      - "Backup=powderroom" # Sets the DVBM Backup Job Label
+      - "AppPort=8000" # Sets the Application Port for the Reverse Proxy Job
+      - "Kuma.Name=PowderRoom" # Uptime Kuma monitor, created by the Uptime Kuma GitOps job
+      - "Kuma.Path=/health" # Check the health endpoint rather than the login page
+      - "Kuma.DockerHost=truenas-scale" # Uptime Kuma container check on this Docker host (inventory name)
+
+volumes:
+  data:
+
+networks:
+  reverseproxy-nw: # Use the existing Reverse Proxy Network
+    external: true
