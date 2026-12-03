@@ -2,6 +2,8 @@
 
 What you can set in the inventory to change what Homepage shows. Everything else (layout, names, icons) is in `docker/homepage/config/`.
 
+Icons are served by the `homepage-icons` stack at `https://homepage-icons.<docker_subdomain>.<domain>/icons/`, so deploy that stack before pushing the config. Icon lines name a file there (e.g. `{{ icons_url }}/proxmox.png`); to add one, add it to the homepage-icons image first.
+
 ## Under `all: vars:`
 
 | Variable | What it changes |
