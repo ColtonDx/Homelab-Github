@@ -2,68 +2,70 @@
 # Rendered by ansible/playbooks/portainer/push-config.yaml from inventory values; the URLs and addresses live in the inventory, never here
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
 {% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
+{# Icons come from the homepage-icons stack, so the dashboard loads no images from public CDNs #}
+{% set icons_url = 'https://homepage-icons.' ~ docker_domain ~ '/icons' %}
 # For configuration options and examples, please see:
 # https://gethomepage.dev/latest/configs/bookmarks#
 - Links:
     - CoPilot:
-        - icon: sh-microsoft-copilot
+        - icon: {{ icons_url }}/sh-microsoft-copilot.png
           href: https://copilot.microsoft.com/
     - Youtube:
-        - icon: youtube.png
+        - icon: {{ icons_url }}/youtube.png
           href: https://youtube.com/
     - Reddit:
-        - icon: reddit.png
+        - icon: {{ icons_url }}/reddit.png
           href: https://reddit.com/
     - Gmail:
-        - icon: sh-gmail
+        - icon: {{ icons_url }}/sh-gmail.png
           href: https://gmail.com/
     - ProtonMail:
-        - icon: proton-mail.png
+        - icon: {{ icons_url }}/proton-mail.png
           href: https://mail.proton.me/
     - Facebook:
-        - icon: facebook.png
+        - icon: {{ icons_url }}/facebook.png
           href: https://facebook.com
     - LinkedIn:
-        - icon: sh-linkedin
+        - icon: {{ icons_url }}/sh-linkedin.png
           href: https://linkedin.com/
     - Onedrive:
-        - icon: sh-microsoft-onedrive
+        - icon: {{ icons_url }}/sh-microsoft-onedrive.png
           href: https://onedrive.com/
     - Azure:
-        - icon: azure.svg
+        - icon: {{ icons_url }}/azure.svg
           href: https://portal.azure.com
     - Github:
-        - icon: sh-github
+        - icon: {{ icons_url }}/sh-github.png
           href: https://github.com/
     - Cloudflare:
-        - icon: cloudflare.svg
+        - icon: {{ icons_url }}/cloudflare.svg
           href: https://dash.cloudflare.com/login
     - Tailscale:
-        - icon: sh-tailscale
+        - icon: {{ icons_url }}/sh-tailscale.png
           href: https://login.tailscale.com/admin/machines
     - ZoHo Assist:
-        - icon: si-zoho
+        - icon: {{ icons_url }}/si-zoho.svg
           href: https://accounts.zoho.com/signin?servicename=ZohoHome&signupurl=https://www.zoho.com/signup.html
     - Archidekt:
-        - icon: https://archidekt.com/images/logo.svg
+        - icon: {{ icons_url }}/archidekt.svg
           href: https://archidekt.com
     - Cardsphere:
-        - icon: https://www.cardsphere.com/favicon.ico
+        - icon: {{ icons_url }}/cardsphere.ico
           href: https://www.cardsphere.com/
     - MakerWorld:
-        - icon: si-makerbot
+        - icon: {{ icons_url }}/si-makerbot.svg
           href: https://makerworld.com/en
 
 - Tools:
     - OSINT Framework:
         - href: https://osintframework.com/
-          icon: mdi-account-search
+          icon: {{ icons_url }}/mdi-account-search.svg
     - Shodan.io:
         - href: https://account.shodan.io/
-          icon: si-cyberdefenders
+          icon: {{ icons_url }}/si-cyberdefenders.svg
     - Cyberchef:
         - href: https://cyberchef.{{ docker_domain }}/
-          icon: cyberchef.png
+          icon: {{ icons_url }}/cyberchef.png
     - Cronmaker:
         - href: http://www.cronmaker.com/?0
-          icon: mdi-clock-outline
+          icon: {{ icons_url }}/mdi-clock-outline.svg

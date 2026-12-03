@@ -2,29 +2,31 @@
 # Rendered by ansible/playbooks/portainer/push-config.yaml; apps are built from domain, and hosts and devices use the homepage_url set on that inventory host
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
 {% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
+{# Icons come from the homepage-icons stack, so the dashboard loads no images from public CDNs #}
+{% set icons_url = 'https://homepage-icons.' ~ docker_domain ~ '/icons' %}
 {% macro host_url(host) %}{{ (hostvars[host] | default({})).homepage_url | default(undefined) | mandatory('Set homepage_url on inventory host ' ~ host) }}{% endmacro %}
 #
 - Column 1:
     - CI/CD:
         - Gitlab:
             href: {{ host_url('gitlab') }}
-            icon: gitlab.png
+            icon: {{ icons_url }}/gitlab.png
             description: Git Repository and CI/CD
             siteMonitor: {{ host_url('gitlab') }}
         - Semaphore:
             href: https://semaphore.{{ docker_domain }}
-            icon: semaphore.png
+            icon: {{ icons_url }}/semaphore.png
             description: Automation UI
             server: my-docker
             container: semaphore
         - Hashicorp Vault:
             href: {{ host_url('hashicorp-vault') }}
-            icon: sh-hashicorp-vault
+            icon: {{ icons_url }}/sh-hashicorp-vault.png
             description: Secrets Management
             siteMonitor: {{ host_url('hashicorp-vault') }}
         - Nginx Proxy Manager:
             href: https://nginx.{{ docker_domain }}
-            icon: nginx-proxy-manager.svg
+            icon: {{ icons_url }}/nginx-proxy-manager.svg
             server: my-docker
             container: nginx
             description: Reverse Proxy for Services
@@ -32,25 +34,25 @@
     - Documentation:
         - Bookstack:
             href: https://bookstack.{{ docker_domain }}
-            icon: bookstack.png
+            icon: {{ icons_url }}/bookstack.png
             server: my-docker
             container: bookstack
             description: Documentation
         - Homebox:
             href: https://homebox.{{ docker_domain }}
-            icon: sh-homebox
+            icon: {{ icons_url }}/sh-homebox.png
             server: my-docker
             container: homebox
             description: Inventory Management
         - Karakeep:
             href: https://karakeep.{{ docker_domain }}
-            icon: karakeep.png
+            icon: {{ icons_url }}/karakeep.png
             server: my-docker
             container: karakeep
             description: Bookmarks
         - Kiwix:
             href: https://kiwix.{{ docker_domain }}
-            icon: sh-kiwix
+            icon: {{ icons_url }}/sh-kiwix.png
             server: my-docker
             container: kiwix
             description: Offline Repository
@@ -58,13 +60,13 @@
     - Identity:
         - 2Fauth:
             href: https://2f.{{ docker_domain }}/accounts
-            icon: mdi-shield-lock
+            icon: {{ icons_url }}/mdi-shield-lock.svg
             server: my-docker
             container: 2fauth
             description: Two Factor Authentication
         - Vaultwarden:
             href: https://vault.{{ docker_domain }}/
-            icon: sh-vaultwarden
+            icon: {{ icons_url }}/sh-vaultwarden.png
             description: Password Manager
             siteMonitor: https://vault.{{ docker_domain }}
 
@@ -72,72 +74,72 @@
     - Containers:
         - Portainer:
             href: https://portainer.{{ docker_domain }}
-            icon: portainer.png
+            icon: {{ icons_url }}/portainer.png
             server: my-docker
             container: ix-portainer-portainer-1
             description: Container Management Interface
         - KASM:
             href: {{ host_url('kasm') }}
-            icon: kasm.png
+            icon: {{ icons_url }}/kasm.png
             description: Containerized Workspaces
             siteMonitor: {{ host_url('kasm') }}
         - Rancher:
             href: https://rancher.{{ kube_domain }}
-            icon: sh-rancher
+            icon: {{ icons_url }}/sh-rancher.png
             description: Kubernetes Management
             siteMonitor: https://rancher.{{ kube_domain }}
     - Compute:
         - PVE-VM-1:
             href: {{ host_url('PVE-VM-1') }}
-            icon: proxmox.png
+            icon: {{ icons_url }}/proxmox.png
             description: Proxmox Hypervisor
             siteMonitor: {{ host_url('PVE-VM-1') }}
         - PVE-VM-2:
             href: {{ host_url('PVE-VM-2') }}
-            icon: proxmox.png
+            icon: {{ icons_url }}/proxmox.png
             description: Proxmox Hypervisor
             siteMonitor: {{ host_url('PVE-VM-2') }}
         - PVE-VM-3:
             href: {{ host_url('PVE-VM-3') }}
-            icon: proxmox.png
+            icon: {{ icons_url }}/proxmox.png
             description: Proxmox Hypervisor
             siteMonitor: {{ host_url('PVE-VM-3') }}
     - Storage:
         - TrueNAS Scale:
             href: {{ host_url('truenas-scale') }}
-            icon: truenas.png
+            icon: {{ icons_url }}/truenas.png
             description: TrueNAS Scale primary node.
             siteMonitor: {{ host_url('truenas-scale') }}
         - TrueNAS Claw:
             href: {{ host_url('truenas-claw') }}
-            icon: truenas.png
+            icon: {{ icons_url }}/truenas.png
             description: TrueNAS Scale offsite ZFS replication node.
             siteMonitor: {{ host_url('truenas-claw') }}
         - Unraid:
             href: {{ host_url('unraid') }}
-            icon: unraid.png
+            icon: {{ icons_url }}/unraid.png
             description: Shared Media Network Attached Storage
             siteMonitor: {{ host_url('unraid') }}
         - NextCloud:
             href: https://nextcloud.{{ docker_domain }}
-            icon: nextcloud.png
+            icon: {{ icons_url }}/nextcloud.png
             description: Personal Cloud
             server: my-docker
             container: nextcloud
         - Garage:
             href: https://garageui.{{ docker_domain }}
-            icon: garage.png
+            icon: {{ icons_url }}/garage.png
             description: S3 Object Storage
             server: my-docker
             container: garage
         - Longhorn:
             href: https://longhorn.{{ kube_domain }}
-            icon: longhorn.png
+            icon: {{ icons_url }}/longhorn.png
             description: Kubernetes Storage Management
             siteMonitor: https://longhorn.{{ kube_domain }}
         - DVBMv3:
             href: https://dvbm3.{{ docker_domain }}
-            icon: sh-backblaze
+            icon: {{ icons_url }}/sh-backblaze.png
             description: Docker Volume Backups
             server: my-docker
             container: dvbmv3
@@ -145,29 +147,29 @@
     - Network:
         - Netbox:
             href: https://netbox.{{ docker_domain }}
-            icon: netbox.svg
+            icon: {{ icons_url }}/netbox.svg
             server: my-docker
             container: netbox
             description: Network Topology and Source of Truth
         - Citadel:
             href: {{ host_url('citadel') }}
-            icon: opnsense.png
+            icon: {{ icons_url }}/opnsense.png
             description: Opnsense Network Security Appliance
             siteMonitor: {{ host_url('citadel') }}
         - ICX 6610:
             href: {{ host_url('core-switch-1') }}
-            icon: brocade.svg
+            icon: {{ icons_url }}/brocade.svg
             description: Core Switch
 
     - Power:
         - APC AP7752:
             href: {{ host_url('apc-pdu') }}
-            icon: apc
+            icon: {{ icons_url }}/apc.png
             description: Automatic Transfer Switch
             ping: {{ host_url('apc-pdu') | urlsplit('hostname') }}
         - Eaton 9130:
             href: {{ host_url('eaton-ups') }}
-            icon: mdi-power-plug-battery
+            icon: {{ icons_url }}/mdi-power-plug-battery.svg
             description: Primary UPS
             ping: {{ host_url('eaton-ups') | urlsplit('hostname') }}
 
@@ -175,84 +177,84 @@
     - Automation and Monitoring:
         - Home Assistant:
             href: {{ host_url('home-assistant') }}
-            icon: sh-home-assistant
+            icon: {{ icons_url }}/sh-home-assistant.png
             description: Home Automation Platform
             siteMonitor: {{ host_url('home-assistant') }}
         - Agent Manager:
             href: {{ host_url('agents-vm') }}
-            icon: mdi-robot
+            icon: {{ icons_url }}/mdi-robot.svg
             description: Agent Management
             siteMonitor: {{ host_url('agents-vm') }}
         - Malcolm:
             href: https://malcolm.{{ docker_domain }}
-            icon: splunk.png
+            icon: {{ icons_url }}/splunk.png
             description: Network Traffic Monitoring
         - Uptime Kuma:
             href: https://kuma.{{ docker_domain }}
-            icon: uptime-kuma.svg
+            icon: {{ icons_url }}/uptime-kuma.svg
             description: Uptime Monitoring
             siteMonitor: https://kuma.{{ docker_domain }}
         - Grafana:
             href: {{ host_url('monitoring') }}
-            icon: grafana.svg
+            icon: {{ icons_url }}/grafana.svg
             description: Metrics and Logs Dashboards
             siteMonitor: {{ host_url('monitoring') }}/api/health
         - Crowdsec:
             href: https://app.crowdsec.net/
-            icon: crowdsec.svg
+            icon: {{ icons_url }}/crowdsec.svg
         - ChangeDetection.io:
             href: https://changedetection.{{ docker_domain }}
-            icon: changedetection.png
+            icon: {{ icons_url }}/changedetection.png
             description: Website Change Notifications
             server: my-docker
             container: changedetection
         - Avocent KVM:
             href: {{ host_url('kvm') }}
-            icon: sh-jetkvm
+            icon: {{ icons_url }}/sh-jetkvm.png
             description: Mergepoint Unity KVM
             siteMonitor: {{ host_url('kvm') }}
         - SLZB06:
             href: {{ host_url('slzb06') }}
             description: Zigbee Gateway
-            icon: sh-zigbee
+            icon: {{ icons_url }}/sh-zigbee.png
     - Productivity:
         - Guacamole:
             href: https://guacamole.{{ docker_domain }}/guacamole
-            icon: guacamole.svg
+            icon: {{ icons_url }}/guacamole.svg
             server: my-docker
             container: guacamole
             description: Remote System Management, RDP & SSH
         - Omnitools:
             href: https://omnitools.{{ docker_domain }}/
-            icon: sh-omnitools
+            icon: {{ icons_url }}/sh-omnitools.png
             server: my-docker
             container: omnitools
             description: PDF and Image Tools
         - Cryptpad:
             href: https://cryptpad.{{ docker_domain }}
-            icon: sh-cryptpad
+            icon: {{ icons_url }}/sh-cryptpad.png
             server: my-docker
             container: cryptpad
             description: Secure Collaboration Docs
         - IT-Tools:
             href: https://it-tools.{{ docker_domain }}
-            icon: it-tools.png
+            icon: {{ icons_url }}/it-tools.png
             server: my-docker
             container: it-tools
         - withoutBG:
             href: https://withoutbg.{{ docker_domain }}
-            icon: sh-withoutbg
+            icon: {{ icons_url }}/sh-withoutbg.png
             server: my-docker
             container: withoutbg
         - Worksuite:
             href: https://worksuite.{{ docker_domain }}
-            icon: mdi-briefcase-outline
+            icon: {{ icons_url }}/mdi-briefcase-outline.svg
             server: my-docker
             container: worksuite
             description: Projects, Clients and HR
         - HouseBinder:
             href: https://housebinder.{{ docker_domain }}
-            icon: mdi-home-outline
+            icon: {{ icons_url }}/mdi-home-outline.svg
             server: my-docker
             container: housebinder
             description: Household Records
@@ -260,13 +262,13 @@
 - Media:
     - S.P.O.G.:
         href: https://web.{{ domain }}
-        icon: organizr.png
+        icon: {{ icons_url }}/organizr.png
         server: my-unraid
         container: organizrv2
         description: Single Pane of Glass - Media Management
     - Plex:
         href: https://app.plex.tv/desktop/#!/
-        icon: sh-plex
+        icon: {{ icons_url }}/sh-plex.png
         description: Media Server
         siteMonitor: {{ host_url('plex') }}
         widget:
@@ -278,55 +280,55 @@
           expandOneStreamToTwoRows: false # optional, defaults to true
     - ROMM:
         href: https://romm.{{ domain }}
-        icon: romm.png
+        icon: {{ icons_url }}/romm.png
         server: my-unraid
         container: romm
         description: Retro Game Manager
     - Navidrome:
         href: https://media.{{ domain }}/music
-        icon: navidrome.png
+        icon: {{ icons_url }}/navidrome.png
         server: my-unraid
         container: navidrome
         description: Music
     - Komga:
         href: https://media.{{ domain }}/textbooks
-        icon: komga.png
+        icon: {{ icons_url }}/komga.png
         server: my-unraid
         container: komga
         description: Comics
     - Audiobookshelf:
         href: https://media.{{ domain }}
-        icon: audiobookshelf.png
+        icon: {{ icons_url }}/audiobookshelf.png
         server: my-unraid
         container: audiobookshelf
         description: Audiobooks
     - Kavita:
         href: https://media.{{ domain }}/books
-        icon: kavita.png
+        icon: {{ icons_url }}/kavita.png
         server: my-unraid
         container: kavita
         description: eBooks
     - Berserk:
         href: https://berserk.{{ docker_domain }}
-        icon: mdi-sword
+        icon: {{ icons_url }}/mdi-sword.svg
         # Not a Docker container Homepage can see, so the status dot checks the link
         siteMonitor: https://berserk.{{ docker_domain }}
         description: BerserkTCG
     - Gametable:
         href: https://magic.{{ docker_domain }}
-        icon: mdi-cards-playing
+        icon: {{ icons_url }}/mdi-cards-playing.svg
         # Not a Docker container Homepage can see, so the status dot checks the link
         siteMonitor: https://magic.{{ docker_domain }}
         description: GameTable
     - TvSync:
         href: https://tvsync.{{ domain }}
-        icon: mdi-television-play
+        icon: {{ icons_url }}/mdi-television-play.svg
         # Not a Docker container Homepage can see, so the status dot checks the link
         siteMonitor: https://tvsync.{{ domain }}
         description: TV sync
     - Plexbuster:
         href: https://plexbuster.{{ docker_domain }}
-        icon: mdi-ghost
+        icon: {{ icons_url }}/mdi-ghost.svg
         # Not a Docker container Homepage can see, so the status dot checks the link
         siteMonitor: https://plexbuster.{{ docker_domain }}
         description: Plexbuster
