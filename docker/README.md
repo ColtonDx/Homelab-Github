@@ -58,6 +58,7 @@ If a name is set in more than one place, Vault wins over `docker_app_vars`, whic
 | `Kuma.DockerHost=<host>` | An Uptime Kuma container check on this Docker host (inventory name), in `Containers > <host>`; every service here has one |
 | `Kuma.Subdomain`, `Kuma.Path`, `Kuma.Group`, `Kuma.AcceptedCodes` | Optional, with `Kuma.Name`: the URL's subdomain and path, a group other than `Applications`, and status codes that count as up. See `docs/docker/uptime-kuma.md` |
 | `ConfigPath=<path>` | Optional: where `docker/<app>/config/*.j2`, rendered from the inventory, is copied into this container by `deploy-stack.yaml` or `push-config.yaml` |
+| `AssetsPath=<path>` | Optional: where `push-config.yaml` copies static files (e.g. icons) from the Git repository in inventory `docker_app_assets.<app>` (`repo`, `version` default `main`, `folder` default the whole repository); the path should be a volume |
 
 ## Template
 

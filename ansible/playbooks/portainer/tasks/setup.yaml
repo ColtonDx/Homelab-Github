@@ -61,12 +61,14 @@
         stack_backup_label: ""
         stack_config_container: ""
         stack_config_path: ""
+        stack_assets_container: ""
+        stack_assets_path: ""
       vars:
         compose_text: "{{ stack_compose_raw.content | b64decode }}"
         services: "{{ (compose_text | from_yaml).services | default({}) }}"
 
-    # AppPort marks the service the reverse proxy points at, AppScheme picks http (default) or https, Backup names the DVBM job, and ConfigPath is where push-config.yaml writes; the last one found wins
-    - name: Read the AppPort, AppScheme, Backup and ConfigPath labels
+    # AppPort marks the service the reverse proxy points at, AppScheme picks http (default) or https, Backup names the DVBM job, ConfigPath is where push-config.yaml writes config and AssetsPath where it copies static files; the last one found wins
+    - name: Read the AppPort, AppScheme, Backup, ConfigPath and AssetsPath labels
       ansible.builtin.set_fact:
         stack_proxy_container: "{{ (item.value.container_name | default(item.key)) if app_port | length > 0 else stack_proxy_container }}"
         stack_proxy_port: "{{ app_port if app_port | length > 0 else stack_proxy_port }}"
@@ -74,6 +76,8 @@
         stack_backup_label: "{{ backup | default(stack_backup_label, true) }}"
         stack_config_container: "{{ (item.value.container_name | default(item.key)) if config_path | length > 0 else stack_config_container }}"
         stack_config_path: "{{ config_path if config_path | length > 0 else stack_config_path }}"
+        stack_assets_container: "{{ (item.value.container_name | default(item.key)) if assets_path | length > 0 else stack_assets_container }}"
+        stack_assets_path: "{{ assets_path if assets_path | length > 0 else stack_assets_path }}"
       loop: "{{ ((stack_compose_raw.content | b64decode | from_yaml).services | default({})) | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
@@ -83,6 +87,7 @@
         backup: "{{ labels | select('match', '^Backup=') | map('regex_replace', '^Backup=', '') | first | default('') }}"
         app_scheme: "{{ labels | select('match', '^AppScheme=') | map('regex_replace', '^AppScheme=', '') | map('lower') | first | default('') }}"
         config_path: "{{ labels | select('match', '^ConfigPath=') | map('regex_replace', '^ConfigPath=', '') | first | default('') }}"
+        assets_path: "{{ labels | select('match', '^AssetsPath=') | map('regex_replace', '^AssetsPath=', '') | first | default('') }}"
 
     # NPM only forwards over http or https, so a typo in the label stops here rather than creating a broken proxy host
     - name: Validate the AppScheme label
