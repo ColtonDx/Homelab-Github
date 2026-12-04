@@ -2,7 +2,7 @@ services:
   withoutbg:
     container_name: withoutbg
     restart: unless-stopped
-    image: withoutbg/app:latest
+    image: withoutbg/app:latest@sha256:6aae7b11c45f2ad90fc03a57c98f9e9b80d7edf9e97f66d835ce989e1b52e4cf
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:

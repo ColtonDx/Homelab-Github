@@ -2,7 +2,7 @@ services:
   omni-tools:
     container_name: omnitools
     restart: unless-stopped
-    image: iib0011/omni-tools:latest
+    image: iib0011/omni-tools:latest@sha256:99e21d937dbe5ff86f00ac06ce17b5507a81911fa8d781f9b244b4067350e1a7
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
