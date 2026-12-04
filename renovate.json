@@ -3,7 +3,7 @@
   "description": "Keeps pinned images, providers, actions and Ansible versions current; updates arrive as grouped pull requests, never merged automatically",
   "extends": ["config:recommended", ":dependencyDashboard"],
   "timezone": "America/Chicago",
-  "schedule": ["before 6am on monday"],
+  "schedule": ["on monday"],
   "labels": ["dependencies"],
   "prConcurrentLimit": 6,
   "automerge": false,
@@ -46,6 +46,12 @@
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["ansible/playbooks/deployment/semaphore-runner.yaml", ".github/workflows/lint.yaml"],
       "groupName": "Ansible runner and CI versions"
+    },
+    {
+      "description": "The CI Terraform version is tracked by the custom manager below; the github-actions manager reads the same line as a duplicate it cannot digest-pin",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["terraform"],
+      "enabled": false
     }
   ],
   "customManagers": [
