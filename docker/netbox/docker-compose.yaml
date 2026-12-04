@@ -58,7 +58,7 @@ services:
     container_name: netbox-db
     restart: unless-stopped
     # Pinned to the major version the data was created with; a new major needs pg_upgrade, so moving up is a deliberate change
-    image: postgres:18.7
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     networks:
       - default
     environment:
@@ -97,7 +97,7 @@ services:
   redis:
     container_name: netbox-redis
     restart: unless-stopped
-    image: docker.io/redis:7-alpine
+    image: docker.io/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     networks:
       - default
     volumes:

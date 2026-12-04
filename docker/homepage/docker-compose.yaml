@@ -2,7 +2,7 @@ services:
   homepage:
     container_name: homepage
     restart: unless-stopped
-    image: ghcr.io/gethomepage/homepage:latest
+    image: ghcr.io/gethomepage/homepage:latest@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
@@ -47,7 +47,7 @@ services:
     container_name: homepage-docker-proxy
     restart: unless-stopped
     # Same filtering proxy as the docker-socket-proxy stack, pinned by digest
-    image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     # Root only to open the root-owned socket; every capability is dropped and the filesystem is read-only
     user: "0:0"
     read_only: true

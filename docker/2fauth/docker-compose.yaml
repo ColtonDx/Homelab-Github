@@ -3,7 +3,7 @@ services:
     container_name: 2fauth
     restart: unless-stopped
     # Pinned by digest to the version that was running; updates arrive as reviewed changes
-    image: 2fauth/2fauth:9.0.2@sha256:6774efa7c612e424eb17a54e2373524d9a04af6cad7e38d85d76fed87f6a48bd
+    image: 2fauth/2fauth:9.1.0@sha256:7560d3d5e7a35c2d1b7751b52ee7d10df8e53961cd5f6a1f72e2fdf41eeb57a2
     networks:
       - reverseproxy-nw
     environment:

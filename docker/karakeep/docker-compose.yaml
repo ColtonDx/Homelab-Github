@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     # Explicitly latest, which is what it ran untagged: a build newer than the last release (0.35.0), so pinning a release would
     # roll its database back; Renovate can now pin and update its digest. Move to a release tag once one passes this build
-    image: ghcr.io/karakeep-app/karakeep:latest
+    image: ghcr.io/karakeep-app/karakeep:latest@sha256:d469e92855be6c4c7f183a516677414f985efeb54dc1832b9dd2436825bf726e
     networks:
       - reverseproxy-nw
       - default
@@ -53,7 +53,7 @@ services:
   chrome:
     container_name: karakeep-chrome
     restart: unless-stopped
-    image: ghcr.io/karakeep-app/karakeep-chrome:release
+    image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
@@ -85,7 +85,7 @@ services:
   meilisearch:
     container_name: karakeep-meilisearch
     restart: unless-stopped
-    image: getmeili/meilisearch:v1.13.3
+    image: getmeili/meilisearch:v1.59.0@sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5
     networks:
       - default
     security_opt:

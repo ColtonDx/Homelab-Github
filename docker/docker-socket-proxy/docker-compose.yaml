@@ -3,7 +3,7 @@ services:
     container_name: docker-socket-proxy
     restart: unless-stopped
     # Filters Docker API requests by method, path and source address; pinned by digest so updates are deliberate
-    image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     # Root only to open the root-owned socket; every capability is dropped and the filesystem is read-only
     user: "0:0"
     read_only: true
