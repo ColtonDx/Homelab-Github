@@ -110,6 +110,8 @@ services:
         max-file: "3"
     environment:
       MEILI_NO_ANALYTICS: "true"
+      # Upgrades the index in place when a newer image starts on older data; does nothing otherwise
+      MEILI_UPGRADE_DB: "true"
       DATA_DIR: /data # DON'T CHANGE THIS
       MEILI_ADDR: http://meilisearch:7700
       MEILI_MASTER_KEY: ${KARAKEEP_MELLI_KEY}
