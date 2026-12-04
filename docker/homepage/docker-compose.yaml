@@ -32,12 +32,14 @@ services:
       - HOMEPAGE_ALLOWED_HOSTS=home.${DOCKER_DOMAIN}
     volumes:
       - data:/app/config
+      - icons:/app/public/icons # Served at /icons/<file>; filled by push-config.yaml from docker_app_assets.homepage
     labels:
       - "Backup=homepage" # Sets the DVBM Backup Job Label
       - "AppPort=3000" # Sets the Application Port for the Reverse Proxy Job
       - "Kuma.Name=Homepage" # Uptime Kuma monitor, created by the Uptime Kuma GitOps job
       - "Kuma.Subdomain=home" # Address checked: https://home.<docker_domain>
       - "ConfigPath=/app/config" # Sets where push-config.yaml writes docker/homepage/config
+      - "AssetsPath=/app/public/icons" # Where push-config.yaml copies the icon files
       - "Kuma.DockerHost=truenas-scale" # Uptime Kuma container check on this Docker host (inventory name)
 
   # Homepage's only way to the Docker API: container status and stats, nothing else, and only for Homepage
@@ -91,3 +93,4 @@ networks:
 
 volumes:
   data:
+  icons:

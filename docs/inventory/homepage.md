@@ -10,7 +10,8 @@ What you can set in the inventory to change what Homepage shows. Everything else
 | `docker_subdomain` | Docker app links: `https://<app>.<docker_subdomain>.<domain>` |
 | `homepage.title` | The page title |
 | `homepage.kubernetes_subdomain` | Kubernetes app links (Rancher, Longhorn): `https://<app>.<subdomain>.<domain>` |
-| `homepage.icons_url` | Where the icon files are fetched from: a folder URL the browser can reach, e.g. a public Git repository's raw `icons/` folder. Each icon line names a file there (`proxmox.png`, `sh-plex.png`, `mdi-sword.svg`) |
+| `homepage.icons_url` | Where the browser loads icon files from. `/icons` serves them from Homepage itself (filled from `docker_app_assets.homepage` on every push), which is fastest; any folder URL the browser can reach also works. Each icon line names a file there (`proxmox.png`, `sh-plex.png`, `mdi-sword.svg`) |
+| `docker_app_assets.homepage` | The Git repository holding the icons, copied into Homepage's `/icons` on every deploy and config push: `repo` (readable without credentials), `version` (default `main`), `folder` (default the whole repository) |
 | `homepage.weather` | The weather widget: `label`, `latitude`, `longitude`, `timezone` |
 
 ## On a host
@@ -30,8 +31,12 @@ all:
     docker_subdomain: apps
     homepage:
       title: My Homepage
-      icons_url: https://git.example.com/me/homepage-icons/-/raw/main/icons
+      icons_url: /icons
       weather: { label: Home, latitude: 0.0, longitude: 0.0, timezone: UTC }
+    docker_app_assets:
+      homepage:
+        repo: https://git.example.com/me/homepage-icons.git
+        folder: icons
 
 plex:
   homepage_url: "https://192.0.2.12:32400"

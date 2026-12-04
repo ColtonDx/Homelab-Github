@@ -95,3 +95,65 @@
         path: "{{ push_config_work.path }}"
         state: absent
       when: push_config_work.path is defined
+
+# Static files (e.g. dashboard icons) from a Git repository named in the inventory (docker_app_assets.<app>: repo, version, folder), copied to the AssetsPath label's folder so the app serves them itself
+- name: Push the app's static files
+  when: app_name in (docker_app_assets | default({}))
+  vars:
+    push_assets: "{{ docker_app_assets[app_name] }}"
+  block:
+    # The folder must be a volume in the compose file, so the files survive the container being recreated
+    - name: Require an AssetsPath label
+      ansible.builtin.assert:
+        that:
+          - stack_assets_path | length > 0
+        fail_msg: "docker_app_assets.{{ app_name }} is set but {{ stack_compose_path }} has no AssetsPath label saying where the files go."
+
+    # Holds the checkout for this run only
+    - name: Create a work folder for the static files
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: push-assets-
+      register: push_assets_work
+
+    # Shallow checkout of the one branch or tag; the repository must be readable without credentials
+    - name: Fetch the static files
+      ansible.builtin.git:
+        repo: "{{ push_assets.repo }}"
+        version: "{{ push_assets.version | default('main') }}"
+        dest: "{{ push_assets_work.path }}/repo"
+        depth: 1
+        single_branch: true
+
+    # Only the chosen folder's contents, without Git's own files
+    - name: Pack the static files
+      ansible.builtin.command:
+        argv: [tar, -cf, "{{ push_assets_work.path }}/assets.tar", --exclude=.git, -C, "{{ push_assets_work.path }}/repo/{{ push_assets.folder | default('.') }}", .]
+      changed_when: false
+
+    # Extracts into AssetsPath, overwriting files with the same name; files removed from the repository stay until the volume is cleared
+    - name: Copy the static files into the container
+      # The request carries a credential, so its arguments stay out of the log
+      no_log: true
+      ansible.builtin.uri:
+        url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/containers/{{ stack_assets_container }}/archive?path={{ stack_assets_path | urlencode }}"
+        method: PUT
+        headers:
+          X-API-Key: "{{ portainer_token }}"
+          Content-Type: application/x-tar
+        src: "{{ push_assets_work.path }}/assets.tar"
+        status_code: 200
+        validate_certs: "{{ portainer_validate_certs }}"
+      changed_when: true
+
+    - name: Report the pushed static files
+      ansible.builtin.debug:
+        msg: "Copied {{ push_assets.folder | default('.') }} from {{ push_assets.repo | urlsplit('path') }} to {{ stack_assets_container }}:{{ stack_assets_path }}"
+
+  always:
+    # The checkout never outlives the run
+    - name: Remove the static files work folder
+      ansible.builtin.file:
+        path: "{{ push_assets_work.path }}"
+        state: absent
+      when: push_assets_work.path is defined
