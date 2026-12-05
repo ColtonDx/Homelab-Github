@@ -3,7 +3,7 @@ services:
     hostname: postgres
     container_name: semaphore-postgres
     restart: unless-stopped
-    image: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     networks:
       - default
     environment:
@@ -11,7 +11,13 @@ services:
       POSTGRES_PASSWORD: ${SEMAPHORE_DB_PASSWORD}
       POSTGRES_DB: semaphore
     volumes:
-      - postgres:/var/lib/postgresql/data
+      # Postgres 18 keeps its data under /var/lib/postgresql/18/docker, so the volume mounts one level up
+      - postgres18:/var/lib/postgresql
+      # One-time 14 -> 18 upgrade: the old data volume (holding semaphore.sql, a pg_dump taken just before
+      # the switch) is offered read-only as init scripts. Postgres runs *.sql files only on an empty data
+      # directory, restoring the dump before it accepts network connections; the data files are ignored.
+      # Remove this mount once the upgrade is verified.
+      - postgres:/docker-entrypoint-initdb.d:ro
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
@@ -98,7 +104,8 @@ services:
       - "Kuma.DockerHost=truenas-scale" # Uptime Kuma container check on this Docker host (inventory name)
 
 volumes:
-  postgres:
+  postgres: # Postgres 14 data, kept untouched for rollback until the upgrade is verified
+  postgres18:
 
 networks:
   default:
