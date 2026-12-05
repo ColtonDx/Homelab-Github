@@ -40,7 +40,7 @@ Databases and caches pinned to a major or minor version: patch releases within i
 |---|---|---|
 | netbox | postgres | 18.7 |
 | netbox | redis | 7-alpine |
-| semaphore | postgres | 14 |
+| semaphore | postgres | 18 |
 | karakeep | getmeili/meilisearch | v1.13.3 |
 | searxng | valkey/valkey | 9-alpine |
 | cryptpad | cryptpad/cryptpad | version-2025.3.0 |
