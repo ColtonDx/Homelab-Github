@@ -38,8 +38,8 @@ Databases and caches pinned to a major or minor version: patch releases within i
 
 | Stack | Image | Tag |
 |---|---|---|
-| netbox | postgres | 18.7 |
-| netbox | redis | 7-alpine |
+| netbox | postgres | 19.0 |
+| netbox | valkey/valkey | 9-alpine |
 | semaphore | postgres | 18 |
 | karakeep | getmeili/meilisearch | v1.13.3 |
 | searxng | valkey/valkey | 9-alpine |

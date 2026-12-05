@@ -14,7 +14,7 @@ One name ties an app together. The folder name is used as:
 Other conventions:
 
 - The compose file is always `docker/<app>/docker-compose.yaml`.
-- Extra containers are named `<app>-<role>`, e.g. `netbox-redis`. Hyphens, not underscores, since container names are hostnames and the proxied one is also a subdomain.
+- Extra containers are named `<app>-<role>`, e.g. `netbox-valkey`. Hyphens, not underscores, since container names are hostnames and the proxied one is also a subdomain.
 - Variables are upper case, and secrets are prefixed with the app, e.g. `BOOKSTACK_DB_PASSWORD`.
 
 ## Deployment

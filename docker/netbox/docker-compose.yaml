@@ -17,7 +17,7 @@ services:
       - DB_PASSWORD=${NETBOX_DB_PASSWORD}
       - DB_HOST=netbox-db
       - DB_PORT=5432
-      - REDIS_HOST=redis
+      - REDIS_HOST=valkey
       - REDIS_PORT=6379
       - REDIS_DB_TASK=1
       - REDIS_DB_CACHE=0
@@ -58,7 +58,7 @@ services:
     container_name: netbox-db
     restart: unless-stopped
     # Pinned to the major version the data was created with; a new major needs pg_upgrade, so moving up is a deliberate change
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     networks:
       - default
     environment:
@@ -66,7 +66,7 @@ services:
       POSTGRES_PASSWORD: ${NETBOX_DB_PASSWORD}
       POSTGRES_DB: netbox
     volumes:
-      - db:/var/lib/postgresql/18/docker
+      - db19:/var/lib/postgresql
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
@@ -94,25 +94,25 @@ services:
       - "Backup=netbox" # Sets the DVBM Backup Job Label
       - "Kuma.DockerHost=truenas-scale" # Uptime Kuma container check on this Docker host (inventory name)
 
-  redis:
-    container_name: netbox-redis
+  valkey:
+    container_name: netbox-valkey
     restart: unless-stopped
-    image: docker.io/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: docker.io/valkey/valkey:9-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
     networks:
       - default
     volumes:
-      - redis:/data
+      - valkey:/data
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
       - ALL # Start with no Linux capabilities at all
-    cap_add: # What the redis image's start script needs before it drops to the redis user:
-      - CHOWN # give /data to redis
-      - SETUID # switch to the redis user
+    cap_add: # Only what upstream's own compose file keeps:
+      - SETUID # switch to the valkey user after start-up
       - SETGID # and its group
-    # Not read-only: kept writable for its start-up ownership fix
+      - DAC_OVERRIDE # write its data folder before the switch
+    # Not read-only: the image fixes up its data folder at start-up
     healthcheck: # Lets Docker see a cache that stopped answering
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 1m
       timeout: 5s
       retries: 3
@@ -129,8 +129,8 @@ services:
 
 volumes:
   data:
-  redis:
-  db:
+  valkey:
+  db19:
 
 networks:
   default:
