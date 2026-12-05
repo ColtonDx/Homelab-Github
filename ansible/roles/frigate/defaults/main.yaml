@@ -1,0 +1,44 @@
+---
+# Frigate release, pinned by tag and multi-arch digest so upgrades are deliberate
+frigate_image: ghcr.io/blakeblackshear/frigate
+frigate_version: "0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635"
+
+# Compose project folder; config/ inside it holds Frigate's configuration and database
+frigate_dir: /opt/frigate
+
+# Recordings storage: an NFS export (server:/path), mounted at frigate_media_dir before Frigate starts; required
+# Size it with a quota on the server: Frigate's retention deletes old recordings, the quota caps whatever happens
+frigate_nfs_source: ""
+frigate_media_dir: /mnt/frigate
+frigate_nfs_options: "rw,noatime,hard,nfsvers=4.2,_netdev"
+
+# Camera account for the RTSP streams, loaded from Vault by app-frigate.yaml; one shared read-only account on every camera
+frigate_rtsp_user: ""
+frigate_rtsp_password: ""
+
+# Cameras, each {name (lower case, letters, digits, _), host, main_path (recorded as-is), sub_path (used for detection),
+# optionally detect_width, detect_height (default the sub stream's 640x360) and detect_fps (default 5), objects (default frigate_objects)}
+frigate_cameras: []
+
+# Objects detection looks for on every camera unless a camera lists its own
+frigate_objects: [person, car, dog, cat]
+
+# Days kept: motion recordings, and alerts and detections (reviewed events)
+frigate_record_days: 7
+frigate_event_days: 7
+
+# Shared memory for decoded frames; 512 MB covers several cameras detecting on sub streams, raise it for detection on 4K streams
+frigate_shm_size: 512mb
+# In-memory cache for recording segments before they move to frigate_media_dir
+frigate_cache_size: 1g
+
+# HTTPS name for the authenticated UI; when set, app-frigate.yaml issues its certificate with ACME into frigate_tls_dir (Frigate reloads it itself)
+frigate_domain: ""
+frigate_tls_dir: "{{ frigate_dir }}/tls"
+# Host port for the authenticated UI and API (Frigate's 8971)
+frigate_port: 443
+# Unauthenticated API port, published on loopback only so the host's metrics agent can read /api/metrics; never expose it
+frigate_internal_port: 5000
+
+# Time zone for timestamps and recording folders
+frigate_timezone: Etc/UTC

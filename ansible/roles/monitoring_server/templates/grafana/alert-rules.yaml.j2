@@ -247,3 +247,40 @@ groups:
           description: {{ alert.description | to_json }}
 {% endfor %}
 {% endif %}
+{% if monitoring_server_metric_alerts %}
+
+  # Site-specific metric alerts from monitoring_server_metric_alerts: each fires for any series past its threshold
+  - orgId: 1
+    name: site-metrics
+    folder: Alerts
+    interval: 1m
+    rules:
+{% for alert in monitoring_server_metric_alerts %}
+      - uid: {{ alert.uid | to_json }}
+        title: {{ alert.title | to_json }}
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: {{ alert.expr | to_json }}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: {{ 'gt' if alert.above | default(true) | bool else 'lt' }}, params: [{{ alert.threshold | default(0) }}]}
+        for: {{ alert.for | default('5m') }}
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: {{ alert.severity | default('warning') }}}
+        annotations:
+          summary: {{ alert.summary | to_json }}
+          description: {{ alert.description | to_json }}
+{% endfor %}
+{% endif %}

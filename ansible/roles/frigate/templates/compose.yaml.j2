@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# Frigate NVR: configuration and database in ./config, recordings on the NFS share at {{ frigate_media_dir }}
+services:
+  frigate:
+    image: {{ frigate_image }}:{{ frigate_version }}
+    container_name: frigate
+    restart: unless-stopped
+    # Gives Frigate time to finish writing the current recording segments
+    stop_grace_period: 30s
+    shm_size: {{ frigate_shm_size }}
+    environment:
+      TZ: {{ frigate_timezone }}
+    ports:
+      # The authenticated UI and API
+      - "{{ frigate_port }}:8971"
+      # The unauthenticated API, on loopback only, for the readiness check and the metrics agent
+      - "127.0.0.1:{{ frigate_internal_port }}:5000"
+    volumes:
+      - ./config:/config
+      - {{ frigate_media_dir }}:/media/frigate
+{% if frigate_domain %}
+      # Frigate checks this certificate every minute and reloads its web server when it changes
+      - {{ frigate_tls_dir }}:/etc/letsencrypt/live/frigate:ro
+{% endif %}
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: {{ frigate_cache_size | human_to_bytes }}
+    # The image's own health check polls /api/version

@@ -54,6 +54,10 @@ monitoring_server_scrape_jobs: []
 # summary, description}, optionally threshold (fires above it, default 0), window_seconds (default 900), for (default 0s), severity (warning)
 monitoring_server_log_alerts: []
 
+# Extra Grafana alert rules on metrics, each {uid, title, expr (a PromQL value per series, e.g. a percentage), summary, description},
+# optionally threshold (default 0), above (true fires above the threshold, false below it; default true), for (default 5m) and severity (warning)
+monitoring_server_metric_alerts: []
+
 # Proxmox VE node addresses; when set, a Proxmox exporter reports CPU, memory, disk and network for every node and guest
 # Needs a read-only (PVEAuditor) API token, loaded by app-monitoring.yaml into monitoring_server_pve_token_id (user@realm!name) and monitoring_server_pve_token_secret
 # Cluster-wide and guest metrics come from the first address, node metrics from each

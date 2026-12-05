@@ -32,6 +32,17 @@ prometheus.scrape "host" {
   forward_to      = [prometheus.remote_write.server.receiver]
 }
 
+{% for target in monitoring_client_scrape_targets %}
+// Local service metrics: {{ target.name }}
+prometheus.scrape {{ ('svc_' ~ target.name) | regex_replace('[^A-Za-z0-9_]', '_') | to_json }} {
+  targets         = [{ "__address__" = {{ target.address | to_json }}, "instance" = "{{ monitoring_client_host_label }}" }]
+  job_name        = {{ target.name | to_json }}
+  metrics_path    = {{ target.metrics_path | default('/metrics') | to_json }}
+  scrape_interval = "60s"
+  forward_to      = [prometheus.remote_write.server.receiver]
+}
+
+{% endfor %}
 prometheus.remote_write "server" {
   external_labels = { host = "{{ monitoring_client_host_label }}"{% if monitoring_client_vm_label %}, vm = "{{ monitoring_client_vm_label }}"{% endif %} }
 
