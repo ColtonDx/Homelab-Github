@@ -1,6 +1,7 @@
 ---
 # Frigate release, pinned by tag and multi-arch digest so upgrades are deliberate
 frigate_image: ghcr.io/blakeblackshear/frigate
+# renovate: datasource=docker depName=ghcr.io/blakeblackshear/frigate
 frigate_version: "0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635"
 
 # Compose project folder; config/ inside it holds Frigate's configuration and database

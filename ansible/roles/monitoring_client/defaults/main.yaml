@@ -8,6 +8,7 @@ monitoring_client_loki_port: 3100
 monitoring_client_prometheus_port: 9090
 
 # Grafana Alloy release installed from Grafana's apt repository, pinned so upgrades are deliberate
+# renovate: datasource=github-releases depName=grafana/alloy extractVersion=^v(?<version>.+)$
 monitoring_client_alloy_version: "1.22.0"
 
 # Name every metric and log line from this host carries as its host label

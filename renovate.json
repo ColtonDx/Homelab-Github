@@ -52,9 +52,25 @@
       "matchManagers": ["github-actions"],
       "matchDepNames": ["terraform"],
       "enabled": false
+    },
+    {
+      "description": "Versions pinned in Ansible role defaults: one weekly pull request for minor, patch and digest updates; they deploy when the role's playbook next runs",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["ansible/roles/*/defaults/main.yaml"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Ansible role versions (minor, patch and digests)"
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions pinned in Ansible role defaults, each marked by a '# renovate: datasource=... depName=...' comment on the line above",
+      "managerFilePatterns": ["/^ansible/roles/[^/]+/defaults/main\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n[a-z0-9_]+: \"(?<currentValue>[^\"@:\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\"\\n",
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n[a-z0-9_]+: \"[^\"\\s]+:(?<currentValue>[^\"@:\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"\\n"
+      ]
+    },
     {
       "customType": "regex",
       "description": "Python packages the runner installs (name==version list items); ansible-core is templated per Python version and stays manual",
