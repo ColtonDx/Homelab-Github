@@ -17,7 +17,7 @@ services:
       - DB_PASSWORD=${NETBOX_DB_PASSWORD}
       - DB_HOST=netbox-db
       - DB_PORT=5432
-      - REDIS_HOST=valkey
+      - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_DB_TASK=1
       - REDIS_DB_CACHE=0
@@ -99,7 +99,9 @@ services:
     restart: unless-stopped
     image: docker.io/valkey/valkey:9-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
     networks:
-      - default
+      default:
+        aliases:
+          - redis # NetBox's configuration.py keeps the cache host from its first start, so Valkey answers to the old name
     volumes:
       - valkey:/data
     security_opt:
