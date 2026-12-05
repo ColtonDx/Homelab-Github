@@ -38,6 +38,7 @@ Hosts push over HTTPS through a gateway on the server: the `push` user may only 
 | Service failed | A systemd unit entered the failed state | immediately |
 | Repeated SSH login failures | Many failed SSH logins on one host in 10 minutes | immediately |
 | Site log alerts | Each entry in the inventory's `monitoring_server_log_alerts`: a LogQL count above its threshold | per alert |
+| Site metric alerts | Each entry in the inventory's `monitoring_server_metric_alerts`: a PromQL value past its threshold | per alert |
 
 **Routing** (`alerting.yaml.j2`): one Discord contact point, with the webhook from Vault. Alerts are grouped by alert name and host, so one problem on one host is one message; a still-firing alert repeats every 4 hours.
 
@@ -77,6 +78,7 @@ Every Homepage tile has a status dot: the container's state for apps Homepage ca
 | Device or appliance | `kuma_monitor` on its inventory host; point its syslog at the monitoring server if it can send one |
 | Exporter or scrape target | `monitoring_server_scrape_jobs`, then rerun app-monitoring |
 | Log-based alert | An entry in `monitoring_server_log_alerts` |
+| Metric-based alert | An entry in `monitoring_server_metric_alerts` |
 | Scheduled job | A Semaphore schedule; the job alerts follow on their own |
 
 ## Not covered by agents

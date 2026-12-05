@@ -1,0 +1,12 @@
+---
+# Role metadata, for ansible-lint and Galaxy-style tooling
+galaxy_info:
+  role_name: frigate
+  author: homelab
+  description: Runs the Frigate NVR in Docker Compose, recording IP cameras to an NFS share
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies: []

@@ -1,0 +1,101 @@
+---
+# Fail before changing anything when the storage, cameras or camera account are missing
+- name: Check the settings and secrets are loaded
+  ansible.builtin.assert:
+    that:
+      - frigate_nfs_source is search(':/')
+      - frigate_cameras | length > 0
+      - frigate_cameras | rejectattr('name', 'match', '^[a-z0-9_]+$') | list | length == 0
+      - frigate_rtsp_user | length > 0
+      - frigate_rtsp_password | length > 0
+    fail_msg: >-
+      Set frigate_nfs_source (server:/path) and frigate_cameras (names in lower case letters, digits and _), and load frigate_rtsp_user and
+      frigate_rtsp_password (from Vault) before applying this role.
+    quiet: true
+
+- name: Install the NFS client
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+
+# Mounted now and at every boot; recordings must never land on the OS disk instead
+- name: Mount the recordings share
+  ansible.posix.mount:
+    path: "{{ frigate_media_dir }}"
+    src: "{{ frigate_nfs_source }}"
+    fstype: nfs
+    opts: "{{ frigate_nfs_options }}"
+    state: mounted
+  when: not ansible_check_mode
+
+# Docker starts only once the share is mounted, so after a reboot Frigate never starts on an empty local folder
+- name: Create the Docker service drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Make Docker wait for the recordings share
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/frigate-media.conf
+    content: |
+      # Managed by Ansible (role frigate): Frigate's recordings folder is an NFS mount
+      [Unit]
+      RequiresMountsFor={{ frigate_media_dir }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+# Systemd reads the drop-in only after a reload; nothing else has notified a handler yet at this point
+- name: Reload systemd now if the drop-in changed
+  ansible.builtin.meta: flush_handlers
+
+# Configuration and database; readable by root only, since config.yml holds the camera account
+- name: Create the configuration folder
+  ansible.builtin.file:
+    path: "{{ frigate_dir }}/config"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write Frigate's configuration
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ frigate_dir }}/config/config.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart frigate
+
+- name: Write the Compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ frigate_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Creates or recreates the container when the Compose file or image changed
+- name: Start Frigate
+  ansible.builtin.command:
+    argv: [docker, compose, up, --detach, --remove-orphans]
+    chdir: "{{ frigate_dir }}"
+  register: frigate_up
+  changed_when: frigate_up.stderr is search('Creat|Recreat|Start|Remov')
+  when: not ansible_check_mode
+
+# Fails the run if Frigate does not come up, rather than leaving it broken unnoticed; the first start can take a few minutes
+- name: Wait for Frigate to report ready
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ frigate_internal_port }}/api/version"
+    status_code: 200
+  register: frigate_ready
+  until: frigate_ready.status == 200
+  retries: 40
+  delay: 10
+  when: not ansible_check_mode

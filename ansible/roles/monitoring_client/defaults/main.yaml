@@ -23,3 +23,7 @@ monitoring_client_docker_logs: auto
 # Filesystems and mount points left out of disk metrics: pseudo and container filesystems that would only add noise
 monitoring_client_fs_types_exclude: "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs)$"
 monitoring_client_mount_points_exclude: "^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containerd/.+)($|/)"
+
+# Prometheus endpoints of local services that Alloy also scrapes and forwards, each {name (the job label), address (host:port), metrics_path (default /metrics)};
+# for services whose metrics port must stay off the network, such as one published only on 127.0.0.1
+monitoring_client_scrape_targets: []

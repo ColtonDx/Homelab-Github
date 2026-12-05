@@ -1,0 +1,75 @@
+# {{ ansible_managed }}
+# Frigate configuration from the inventory (role frigate); edits in Frigate's UI are replaced on the next run
+mqtt:
+  enabled: false
+
+auth:
+  enabled: true
+
+tls:
+  enabled: true
+
+# OpenVINO's bundled SSDLite model on the CPU, which Frigate recommends over its plain CPU detector
+detectors:
+  ov:
+    type: openvino
+    device: CPU
+
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+
+# Records only when there is motion, and keeps reviewed events as long
+record:
+  enabled: true
+  motion:
+    days: {{ frigate_record_days }}
+  alerts:
+    retain:
+      days: {{ frigate_event_days }}
+      mode: motion
+  detections:
+    retain:
+      days: {{ frigate_event_days }}
+      mode: motion
+
+snapshots:
+  enabled: true
+  retain:
+    default: {{ frigate_event_days }}
+
+# go2rtc pulls each camera's streams once and restreams them, so Frigate and viewers add no load on the cameras
+go2rtc:
+  streams:
+{% for camera in frigate_cameras %}
+    {{ camera.name }}:
+      - "rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}"
+    {{ camera.name }}_sub:
+      - "rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.sub_path }}"
+{% endfor %}
+
+cameras:
+{% for camera in frigate_cameras %}
+  {{ camera.name }}:
+    ffmpeg:
+      inputs:
+        # The main stream, recorded as-is without transcoding
+        - path: rtsp://127.0.0.1:8554/{{ camera.name }}
+          input_args: preset-rtsp-restream
+          roles: [record]
+        # The sub stream, decoded for motion and object detection
+        - path: rtsp://127.0.0.1:8554/{{ camera.name }}_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+    detect:
+      enabled: true
+      width: {{ camera.detect_width | default(640) }}
+      height: {{ camera.detect_height | default(360) }}
+      fps: {{ camera.detect_fps | default(5) }}
+    objects:
+      track: {{ camera.objects | default(frigate_objects) | to_json }}
+{% endfor %}

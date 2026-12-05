@@ -1,0 +1,12 @@
+---
+# Frigate reads its configuration only at start
+- name: Restart frigate
+  ansible.builtin.command:
+    argv: [docker, compose, restart, frigate]
+    chdir: "{{ frigate_dir }}"
+  changed_when: true
+
+# Picks up the docker.service drop-in that waits for the recordings mount; Docker itself keeps running
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
