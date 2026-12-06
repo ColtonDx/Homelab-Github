@@ -80,6 +80,9 @@ cameras:
 {% for camera in frigate_cameras %}
   {{ camera.name }}:
     ffmpeg:
+      # Video only: a camera's audio track comes and goes when its stream reconnects, and playback fails on recordings that mix both
+      output_args:
+        record: preset-record-generic
       inputs:
         # The main stream, recorded as-is without transcoding
         - path: rtsp://127.0.0.1:8554/{{ camera.name }}
