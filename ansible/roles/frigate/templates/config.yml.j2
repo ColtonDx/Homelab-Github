@@ -62,10 +62,18 @@ go2rtc:
 {% endif %}
   streams:
 {% for camera in frigate_cameras %}
+{% if camera.stream | default('rtsp') == 'flv' %}
+    # Reolink's HTTP-FLV streams, which Frigate recommends over Reolink's RTSP when it corrupts frames
+    {{ camera.name }}:
+      - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_main.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}#video=copy#audio=copy#audio=opus"
+    {{ camera.name }}_sub:
+      - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_ext.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}"
+{% else %}
     {{ camera.name }}:
       - "rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}"
     {{ camera.name }}_sub:
       - "rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.sub_path }}"
+{% endif %}
 {% endfor %}
 
 cameras:
