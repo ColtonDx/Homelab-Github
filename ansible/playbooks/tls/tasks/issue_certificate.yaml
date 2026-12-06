@@ -4,6 +4,7 @@
 # Optional: acme_ssl_owner and acme_ssl_group (default root), acme_renew_days (default 30), acme_force (default false) to renew whatever the expiry
 # Issues when acme.sh holds no certificate, renews when it expires within acme_renew_days or when forced, and installs whenever the service's copy differs
 # acme.sh saves the paths and reload command, so later renewals need only renew-certificates.yaml or its nightly cron
+# A host that registers in OPNsense Dnsmasq (dnsmasq_reservation set) also gets a DNS-only record for acme_domain pointing at its ansible_host
 
 # Stop early if the app playbook did not set everything this needs
 - name: Validate required ACME variables
@@ -17,6 +18,18 @@
       - cloudflare_api_token is defined
       - acme_email is defined
     quiet: true
+
+# The certificate's name resolves inside the network only if Dnsmasq has a record for it; hosts that register elsewhere manage their own DNS
+- name: Publish the certificate's name in OPNsense Dnsmasq
+  ansible.builtin.include_tasks: ../../opnsense/tasks/dnsmasq_reserve_ip.yaml
+  vars:
+    opnsense_reservations:
+      - name: "{{ acme_domain.split('.') | first }}"
+        domain: "{{ acme_domain.split('.')[1:] | join('.') }}"
+        ip: "{{ ansible_host }}"
+  when:
+    - dnsmasq_reservation is defined
+    - not acme_domain.startswith('*')
 
 # acme.sh renews through cron, so Debian hosts need the cron package
 - name: Ensure cron daemon is installed (Debian)
