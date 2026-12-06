@@ -1,7 +1,7 @@
 ---
 # Renders docker/<app_name>/config/*.j2 from the inventory and copies the results into the stack's container, like docker cp, through Portainer's Docker API
 # Needs setup.yaml first; the target is the container with a ConfigPath label, and that label is the folder the files land in
-# Optional: push_config_restart=true restarts the container afterwards, for apps that only read their config at start
+# Optional: push_config_restart=true restarts the container at the end, for apps that only read their config and static files at start
 
 # Where the templates live in this checkout
 - name: Locate the app's config templates
@@ -69,19 +69,6 @@
         validate_certs: "{{ portainer_validate_certs }}"
       register: push_config_upload
       changed_when: true
-
-    # Only for apps that do not pick up config changes on their own
-    - name: Restart the container
-      # The request carries a credential, so its arguments stay out of the log
-      no_log: true
-      ansible.builtin.uri:
-        url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/containers/{{ stack_config_container }}/restart"
-        method: POST
-        headers:
-          X-API-Key: "{{ portainer_token }}"
-        status_code: 204
-        validate_certs: "{{ portainer_validate_certs }}"
-      when: push_config_restart | default(false) | bool
 
     # Names only, never the rendered contents
     - name: Report the pushed config
@@ -157,3 +144,16 @@
         path: "{{ push_assets_work.path }}"
         state: absent
       when: push_assets_work.path is defined
+
+# Last, after the config and the static files, so the app starts with both; only for apps that do not pick them up on their own
+- name: Restart the container
+  # The request carries a credential, so its arguments stay out of the log
+  no_log: true
+  ansible.builtin.uri:
+    url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/containers/{{ stack_config_container }}/restart"
+    method: POST
+    headers:
+      X-API-Key: "{{ portainer_token }}"
+    status_code: 204
+    validate_certs: "{{ portainer_validate_certs }}"
+  when: push_config_restart | default(false) | bool
