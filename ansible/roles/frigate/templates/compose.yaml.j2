@@ -15,6 +15,10 @@ services:
       - "{{ frigate_port }}:8971"
       # The unauthenticated API, on loopback only, for the readiness check and the metrics agent
       - "127.0.0.1:{{ frigate_internal_port }}:5000"
+{% if frigate_restream_port | int > 0 %}
+      # The RTSP restream, behind go2rtc's login; limit who reaches it with the host firewall
+      - "{{ frigate_restream_port }}:8554"
+{% endif %}
     volumes:
       - ./config:/config
       - {{ frigate_media_dir }}:/media/frigate
