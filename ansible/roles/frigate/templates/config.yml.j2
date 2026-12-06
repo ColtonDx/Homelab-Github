@@ -102,4 +102,12 @@ cameras:
       fps: {{ camera.detect_fps | default(5) }}
     objects:
       track: {{ camera.objects | default(frigate_objects) | to_json }}
+{% if camera.onvif_port is defined %}
+    # Pan, tilt and zoom from Frigate's live view, through the camera's ONVIF service and the same login as its streams
+    onvif:
+      host: {{ camera.host }}
+      port: {{ camera.onvif_port }}
+      user: {{ frigate_rtsp_user | to_json }}
+      password: {{ frigate_rtsp_password | to_json }}
+{% endif %}
 {% endfor %}
