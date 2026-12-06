@@ -1,0 +1,60 @@
+---
+# Runs one command in a container through Portainer's Docker API and waits for it to finish
+# Needs: portainer_url, portainer_token, portainer_endpoint_id, portainer_validate_certs (from setup.yaml), exec_container, exec_cmd (a list)
+# Optional: exec_timeout in seconds (default 3600)
+# Sets: exec_rc (the exit code) and exec_out (stdout and stderr together, since the exec runs with a TTY)
+
+# Docker returns an exec ID; nothing runs until it is started
+- name: Create the exec for {{ exec_cmd[0] }}
+  ansible.builtin.uri:
+    url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/containers/{{ exec_container }}/exec"
+    method: POST
+    headers:
+      X-API-Key: "{{ portainer_token }}"
+    body_format: json
+    body:
+      AttachStdout: true
+      AttachStderr: true
+      Tty: true
+      Cmd: "{{ exec_cmd }}"
+    status_code: 201
+    validate_certs: "{{ portainer_validate_certs }}"
+  register: exec_create
+  # The request carries a credential, so its arguments stay out of the log
+  no_log: true
+
+# Attached, so the call returns when the command ends, with its output as the body
+- name: Run {{ exec_cmd[0] }}
+  ansible.builtin.uri:
+    url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/exec/{{ exec_create.json.Id }}/start"
+    method: POST
+    headers:
+      X-API-Key: "{{ portainer_token }}"
+    body_format: json
+    body:
+      Detach: false
+      Tty: true
+    return_content: true
+    timeout: "{{ exec_timeout | default(3600) | int }}"
+    status_code: 200
+    validate_certs: "{{ portainer_validate_certs }}"
+  register: exec_start
+  no_log: true
+
+# The start call does not carry the exit code; the exec record does
+- name: Read the exit code of {{ exec_cmd[0] }}
+  ansible.builtin.uri:
+    url: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker/exec/{{ exec_create.json.Id }}/json"
+    method: GET
+    headers:
+      X-API-Key: "{{ portainer_token }}"
+    status_code: 200
+    validate_certs: "{{ portainer_validate_certs }}"
+  register: exec_inspect
+  no_log: true
+
+# The callers decide what counts as success
+- name: Record the result of {{ exec_cmd[0] }}
+  ansible.builtin.set_fact:
+    exec_rc: "{{ exec_inspect.json.ExitCode }}"
+    exec_out: "{{ exec_start.content | default('') | trim }}"
