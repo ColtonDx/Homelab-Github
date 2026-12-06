@@ -1,0 +1,454 @@
+---
+# Moves a Portainer stack's Postgres to a new major version without the app ever starting on an empty database
+# The compose change (new image, new data volume) goes in a pull request; run phase=upgrade on that branch before merging, then phase=finish on main after merging
+# upgrade: backup, stop the app, then a temporary container of the new image dumps the live database over the stack network and restores it into the new volume;
+#          row counts of every table must match before the stack is redeployed from the branch. The old volume is never written to.
+# finish: once the branch is merged, points the stack back at main and redeploys it (no data changes)
+# Required: app_name, portainer_endpoint, db_service (the compose service running Postgres), phase; repo_ref (refs/heads/<branch>) for upgrade
+# Optional: health_timeout (300), health_interval (10)
+- name: Upgrade a stack's Postgres to a new major version
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    health_timeout: 300
+    health_interval: 10
+    # The temporary container that dumps and restores; one per stack, so a leftover blocks a second run
+    pgup_container: "{{ app_name | default('') }}-pgupgrade"
+    # Exact row count of every ordinary table, as one JSON object; the same query runs against the old and the new database
+    pgup_count_sql: >-
+      SELECT coalesce(json_object_agg(t, n ORDER BY t), '{}') FROM (
+      SELECT format('%I.%I', ns.nspname, c.relname) AS t,
+      (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', ns.nspname, c.relname), false, true, '')))[1]::text::bigint AS n
+      FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+      WHERE c.relkind = 'r' AND ns.nspname NOT IN ('pg_catalog', 'information_schema') AND ns.nspname NOT LIKE 'pg_toast%') s
+
+  tasks:
+    # Stop before anything else when the run is not fully described
+    - name: Validate the inputs
+      ansible.builtin.assert:
+        that:
+          - phase | default('') in ['upgrade', 'finish']
+          - db_service | default('') | length > 0
+          - phase | default('') != 'upgrade' or repo_ref | default('') is match('^refs/heads/.+')
+        fail_msg: "Set phase (upgrade or finish) and db_service; phase=upgrade also needs repo_ref as refs/heads/<branch>."
+
+    # Validates inputs, loads credentials, reads the compose file from this checkout and finds the environment and stack
+    - name: Prepare the stack
+      ansible.builtin.include_tasks: tasks/setup.yaml
+
+    # The stack must already run, on Portainer GitOps
+    - name: Fail if the stack is not deployed
+      ansible.builtin.fail:
+        msg: "Stack '{{ stack_name }}' does not exist on environment '{{ portainer_endpoint }}'."
+      when: existing_stack == {}
+
+    # The redeploys re-send the env, and the temporary container needs the database password
+    - name: Build the stack env from the inventory and Vault
+      ansible.builtin.include_tasks: tasks/stack_env.yaml
+
+    # Image, credentials and data volume of the database service as this checkout's compose file defines them
+    - name: Read the database service from the compose file
+      ansible.builtin.set_fact:
+        pgup_image: "{{ db.image }}"
+        pgup_db_container: "{{ db.container_name | default(stack_name ~ '-' ~ db_service ~ '-1') }}"
+        pgup_env: "{{ db_env }}"
+        pgup_volume_key: "{{ data_mount.split(':')[0] }}"
+        pgup_volume_target: "{{ data_mount.split(':')[1] }}"
+      vars:
+        db: "{{ (stack_compose_raw.content | b64decode | from_yaml).services[db_service] }}"
+        db_env_raw: >-
+          {{ db.environment if db.environment is mapping
+             else dict(db.environment | default([]) | map('split', '=', 1)) }}
+        db_env: >-
+          {%- set out = {} -%}
+          {%- for key, value in db_env_raw.items() -%}
+            {%- set s = namespace(v=value | string) -%}
+            {%- for name, val in stack_values.items() -%}
+              {%- set s.v = s.v | replace('${' ~ name ~ '}', val | string) -%}
+            {%- endfor -%}
+            {%- set _ = out.update({key: s.v}) -%}
+          {%- endfor -%}
+          {{ out }}
+        data_mount: >-
+          {{ db.volumes | default([]) | select('string') | select('match', '^[A-Za-z0-9][A-Za-z0-9_.-]*:/var/lib/postgresql')
+             | first | default('missing:missing') }}
+      no_log: true
+
+    # A named volume under /var/lib/postgresql and fully resolved credentials are needed for everything below
+    - name: Check the database service
+      ansible.builtin.assert:
+        that:
+          - pgup_volume_key != 'missing'
+          - pgup_env.values() | select('search', '\$\{') | list | length == 0
+          - pgup_env.POSTGRES_PASSWORD | default('') | length > 0
+        fail_msg: >-
+          Service '{{ db_service }}' needs a named volume mounted under /var/lib/postgresql,
+          and POSTGRES_PASSWORD with every ${VAR} in its environment set in the inventory or Vault.
+        quiet: true
+
+    # Compose names volumes <project>_<key>, and Portainer uses the stack name as the project
+    - name: Set the database names
+      ansible.builtin.set_fact:
+        pgup_new_volume: "{{ stack_name }}_{{ pgup_volume_key }}"
+        pgup_user: "{{ pgup_env.POSTGRES_USER | default('postgres') }}"
+        pgup_db: "{{ pgup_env.POSTGRES_DB | default(pgup_env.POSTGRES_USER | default('postgres')) }}"
+        docker_api: "{{ portainer_url }}/api/endpoints/{{ portainer_endpoint_id }}/docker"
+
+    # Every container Compose started for this stack, running or not
+    - name: List the stack's containers
+      ansible.builtin.uri:
+        url: "{{ docker_api }}/containers/json?all=true&filters={{ {'label': ['com.docker.compose.project=' ~ stack_name]} | to_json | urlencode }}"
+        method: GET
+        headers:
+          X-API-Key: "{{ portainer_token }}"
+        status_code: 200
+        validate_certs: "{{ portainer_validate_certs }}"
+      register: pgup_stack_containers
+      no_log: true
+
+    # The live database container: its image, its data volume and the network the temporary container joins
+    - name: Find the live database container
+      ansible.builtin.set_fact:
+        pgup_live_db: "{{ live }}"
+        pgup_live_volume: >-
+          {{ live.Mounts | default([]) | selectattr('Type', 'equalto', 'volume')
+             | selectattr('Destination', 'match', '^/var/lib/postgresql') | map(attribute='Name') | first | default('') }}
+        pgup_network: "{{ live.NetworkSettings.Networks | default({}) | list | first | default('') }}"
+      vars:
+        live: >-
+          {{ pgup_stack_containers.json | selectattr('Names', 'contains', '/' ~ pgup_db_container) | first | default({}) }}
+
+    # Upgrade phase: from the pull request's branch, before it is merged
+    - name: Upgrade the database
+      when: phase == 'upgrade'
+      block:
+        # Refuse anything that is not the expected starting point
+        - name: Check the starting point
+          ansible.builtin.assert:
+            that:
+              - pgup_live_db != {}
+              - pgup_live_db.State == 'running'
+              - pgup_live_volume | length > 0
+              - pgup_live_volume != pgup_new_volume
+              - pgup_live_db.Image != pgup_image
+              - pgup_network | length > 0
+            fail_msg: >-
+              Expected '{{ pgup_db_container }}' running on its old volume, with this branch naming a new image and a new volume.
+              Live: image {{ pgup_live_db.Image | default('none') }}, volume {{ pgup_live_volume | default('none', true) }};
+              branch: image {{ pgup_image }}, volume {{ pgup_new_volume }}.
+
+        # The new volume must not exist yet: if it does, an earlier run or a redeploy of the merged branch got there first
+        - name: Check the new volume does not exist
+          ansible.builtin.uri:
+            url: "{{ docker_api }}/volumes/{{ pgup_new_volume }}"
+            method: GET
+            headers:
+              X-API-Key: "{{ portainer_token }}"
+            status_code: [200, 404]
+            validate_certs: "{{ portainer_validate_certs }}"
+          register: pgup_volume_check
+          no_log: true
+
+        # A leftover temporary container means an earlier run did not finish
+        - name: Check no temporary container is left over
+          ansible.builtin.uri:
+            url: "{{ docker_api }}/containers/{{ pgup_container }}/json"
+            method: GET
+            headers:
+              X-API-Key: "{{ portainer_token }}"
+            status_code: [200, 404]
+            validate_certs: "{{ portainer_validate_certs }}"
+          register: pgup_container_check
+          no_log: true
+
+        # Name what is in the way and how to clear it
+        - name: Fail when an earlier run left something behind
+          ansible.builtin.fail:
+            msg: >-
+              {{ ('Volume ' ~ pgup_new_volume ~ ' already exists. ') if pgup_volume_check.status == 200 else '' }}
+              {{ ('Container ' ~ pgup_container ~ ' already exists. ') if pgup_container_check.status == 200 else '' }}
+              Check nothing uses them, remove them on the Docker host, and run again.
+          when: pgup_volume_check.status == 200 or pgup_container_check.status == 200
+
+        # A failed backup fails the play here, before anything changes
+        - name: Run the pre-upgrade DVBMv3 backup
+          ansible.builtin.include_tasks: ../../tasks/dvbm_run_backup.yaml
+          vars:
+            dvbm_backup_name: "{{ stack_backup_label }}"
+
+        # Docker pulls by name and tag or digest; a digest is the stricter of the two
+        - name: Pull the new Postgres image
+          ansible.builtin.uri:
+            url: "{{ docker_api }}/images/create?fromImage={{ image_parts[1] | urlencode }}&tag={{ (image_parts[3] or image_parts[2] or 'latest') | urlencode }}"
+            method: POST
+            headers:
+              X-API-Key: "{{ portainer_token }}"
+            status_code: 200
+            timeout: 600
+            validate_certs: "{{ portainer_validate_certs }}"
+          vars:
+            image_parts: "{{ pgup_image | regex_search('^(.+?)(?::([^/:@]+))?(?:@(sha256:[a-f0-9]{64}))?$', '\\0', '\\1', '\\2', '\\3') }}"
+          no_log: true
+
+        # Labelled like a Compose-made volume, so the redeploy adopts it without a warning
+        - name: Create the new data volume
+          ansible.builtin.uri:
+            url: "{{ docker_api }}/volumes/create"
+            method: POST
+            headers:
+              X-API-Key: "{{ portainer_token }}"
+            body_format: json
+            body:
+              Name: "{{ pgup_new_volume }}"
+              Labels:
+                com.docker.compose.project: "{{ stack_name }}"
+                com.docker.compose.volume: "{{ pgup_volume_key }}"
+            status_code: 201
+            validate_certs: "{{ portainer_validate_certs }}"
+          no_log: true
+
+        # From here on, a failure puts the app back on the untouched old database
+        - name: Move the data
+          block:
+            # Nothing may write while the dump is taken; the database itself keeps running for the dump
+            - name: Stop the app containers
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/{{ item.Id }}/stop?t=60"
+                method: POST
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                status_code: [204, 304]
+                timeout: 120
+                validate_certs: "{{ portainer_validate_certs }}"
+              loop: "{{ pgup_running_apps }}"
+              loop_control:
+                label: "{{ item.Names | first }}"
+              vars:
+                pgup_running_apps: >-
+                  {{ pgup_stack_containers.json | selectattr('State', 'equalto', 'running')
+                     | rejectattr('Id', 'equalto', pgup_live_db.Id) | list }}
+              no_log: true
+
+            # The new image initialises the new volume as a fresh, empty cluster with the stack's own credentials; no ports, only the stack network
+            - name: Create the temporary container
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/create?name={{ pgup_container }}"
+                method: POST
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                body_format: json
+                body:
+                  Image: "{{ pgup_image }}"
+                  Env: "{{ (pgup_env | dict2items | map(attribute='key') | zip(pgup_env.values()) | map('join', '=') | list) + ['PGPASSWORD=' ~ pgup_env.POSTGRES_PASSWORD] }}"
+                  HostConfig:
+                    Binds: ["{{ pgup_new_volume }}:{{ pgup_volume_target }}"]
+                    NetworkMode: "{{ pgup_network }}"
+                status_code: 201
+                validate_certs: "{{ portainer_validate_certs }}"
+              no_log: true
+
+            # Start it and let initdb run
+            - name: Start the temporary container
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/{{ pgup_container }}/start"
+                method: POST
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                status_code: 204
+                validate_certs: "{{ portainer_validate_certs }}"
+              no_log: true
+
+            # The image only listens on TCP once initialisation is complete, so polling over TCP waits it out (up to 2 minutes)
+            - name: Wait for the new database to accept connections
+              ansible.builtin.include_tasks: tasks/docker_exec.yaml
+              vars:
+                exec_container: "{{ pgup_container }}"
+                exec_cmd: [sh, -c, "for i in $(seq 1 60); do pg_isready -q -h 127.0.0.1 -U {{ pgup_user }} && exit 0; sleep 2; done; exit 1"]
+
+            # Fail with whatever pg_isready said
+            - name: Check the new database is ready
+              ansible.builtin.assert:
+                that: exec_rc | int == 0
+                fail_msg: "The new database did not start: {{ exec_out }}"
+                quiet: true
+
+            # The baseline every later count is compared with; the app is stopped, so it cannot change
+            - name: Count the rows in the old database
+              ansible.builtin.include_tasks: tasks/docker_exec.yaml
+              vars:
+                exec_container: "{{ pgup_container }}"
+                exec_cmd: [psql, -h, "{{ pgup_db_container }}", -U, "{{ pgup_user }}", -d, "{{ pgup_db }}", -v, ON_ERROR_STOP=1, -tAc, "{{ pgup_count_sql }}"]
+
+            # An empty old database would make every later check pass trivially
+            - name: Record the old row counts
+              ansible.builtin.set_fact:
+                pgup_old_counts: "{{ exec_out | from_json }}"
+              failed_when: exec_rc | int != 0 or pgup_old_counts | length == 0
+
+            # The new version's pg_dump reads the old server over the stack network, which Postgres recommends for major upgrades
+            - name: Dump the old database
+              ansible.builtin.include_tasks: tasks/docker_exec.yaml
+              vars:
+                exec_container: "{{ pgup_container }}"
+                exec_cmd: [pg_dump, -h, "{{ pgup_db_container }}", -U, "{{ pgup_user }}", -d, "{{ pgup_db }}", -Fc, --no-owner, --no-privileges, -f, /tmp/upgrade.dump]
+
+            # Stop on any pg_dump error, with its output
+            - name: Check the dump
+              ansible.builtin.assert:
+                that: exec_rc | int == 0
+                fail_msg: "pg_dump failed: {{ exec_out }}"
+                quiet: true
+
+            # Into the empty database initdb created; the first error stops it
+            - name: Restore into the new database
+              ansible.builtin.include_tasks: tasks/docker_exec.yaml
+              vars:
+                exec_container: "{{ pgup_container }}"
+                exec_cmd: [pg_restore, -U, "{{ pgup_user }}", -d, "{{ pgup_db }}", --no-owner, --no-privileges, --exit-on-error, /tmp/upgrade.dump]
+
+            # Stop on any pg_restore error, with its output
+            - name: Check the restore
+              ansible.builtin.assert:
+                that: exec_rc | int == 0
+                fail_msg: "pg_restore failed: {{ exec_out }}"
+                quiet: true
+
+            # Same query on the new database
+            - name: Count the rows in the new database
+              ansible.builtin.include_tasks: tasks/docker_exec.yaml
+              vars:
+                exec_container: "{{ pgup_container }}"
+                exec_cmd: [psql, -U, "{{ pgup_user }}", -d, "{{ pgup_db }}", -v, ON_ERROR_STOP=1, -tAc, "{{ pgup_count_sql }}"]
+
+            # Every table and every count must match exactly
+            - name: Compare the row counts
+              ansible.builtin.assert:
+                that:
+                  - exec_rc | int == 0
+                  - (exec_out | from_json) == pgup_old_counts
+                fail_msg: >-
+                  Row counts differ (old -> new):
+                  {% set new = exec_out | from_json if exec_rc | int == 0 else {} %}
+                  {%- for table, rows in pgup_old_counts.items() if new.get(table) != rows %} {{ table }} {{ rows }} -> {{ new.get(table, 'missing') }};{% endfor %}
+                  {%- for table in new if table not in pgup_old_counts %} {{ table }} only in the new database;{% endfor %}
+                success_msg: "{{ pgup_old_counts | length }} tables, {{ pgup_old_counts.values() | sum }} rows, identical in both databases"
+
+            # A clean shutdown, so the new cluster starts without recovery when the stack comes up on it
+            - name: Stop the temporary container
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/{{ pgup_container }}/stop?t=120"
+                method: POST
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                status_code: [204, 304]
+                timeout: 180
+                validate_certs: "{{ portainer_validate_certs }}"
+              no_log: true
+
+          rescue:
+            # Its data is in the new volume, which stays for inspection
+            - name: Remove the temporary container
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/{{ pgup_container }}?force=true"
+                method: DELETE
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                status_code: [204, 404]
+                validate_certs: "{{ portainer_validate_certs }}"
+              no_log: true
+
+            # Back to how it was: the app on the old, untouched database
+            - name: Start the app containers again
+              ansible.builtin.uri:
+                url: "{{ docker_api }}/containers/{{ item.Id }}/start"
+                method: POST
+                headers:
+                  X-API-Key: "{{ portainer_token }}"
+                status_code: [204, 304]
+                validate_certs: "{{ portainer_validate_certs }}"
+              loop: "{{ pgup_stack_containers.json | selectattr('State', 'equalto', 'running') | rejectattr('Id', 'equalto', pgup_live_db.Id) | list }}"
+              loop_control:
+                label: "{{ item.Names | first }}"
+              no_log: true
+
+            # Say where things stand and what blocks a rerun
+            - name: Fail the play after a failed move
+              ansible.builtin.fail:
+                msg: >-
+                  The data move failed at '{{ ansible_failed_task.name }}'. The app is running again on the old database, which was not changed.
+                  The new volume {{ pgup_new_volume }} is left for inspection; remove it before running again.
+
+        # Removed only after the clean shutdown above
+        - name: Remove the temporary container
+          ansible.builtin.uri:
+            url: "{{ docker_api }}/containers/{{ pgup_container }}"
+            method: DELETE
+            headers:
+              X-API-Key: "{{ portainer_token }}"
+            status_code: 204
+            validate_certs: "{{ portainer_validate_certs }}"
+          no_log: true
+
+    # Both phases redeploy: upgrade from the branch onto the restored volume, finish from main once the branch is merged
+    - name: Check main carries the upgrade before finishing
+      ansible.builtin.assert:
+        that:
+          - pgup_live_db != {}
+          - pgup_live_db.Image == pgup_image
+          - pgup_live_volume == pgup_new_volume
+        fail_msg: >-
+          Run finish from main after the pull request is merged: main's compose file must name the image and volume the live database already uses
+          (live: {{ pgup_live_db.Image | default('none') }} on {{ pgup_live_volume | default('none', true) }}; main: {{ pgup_image }} on {{ pgup_new_volume }}).
+      when: phase == 'finish'
+
+    # The stack tracks the redeployed ref from now on: the branch after upgrade, main again after finish
+    - name: Redeploy the stack
+      ansible.builtin.uri:
+        url: "{{ portainer_url }}/api/stacks/{{ existing_stack.Id }}/git/redeploy?endpointId={{ portainer_endpoint_id }}"
+        method: PUT
+        headers:
+          X-API-Key: "{{ portainer_token }}"
+        body_format: json
+        body:
+          repositoryReferenceName: "{{ repo_ref if phase == 'upgrade' else 'refs/heads/main' }}"
+          repositoryAuthentication: "{{ repo_auth | default(false) | bool }}"
+          repositoryUsername: "{{ repo_username | default('') }}"
+          repositoryPassword: "{{ repo_password | default('') }}"
+          env: "{{ stack_env }}"
+          prune: false
+          pullImage: true
+        status_code: 200
+        timeout: 600
+        validate_certs: "{{ portainer_validate_certs }}"
+      no_log: true
+
+    # Healthy means running and not reporting an unhealthy or still-starting health check
+    - name: Wait for the stack to become healthy
+      ansible.builtin.uri:
+        url: "{{ docker_api }}/containers/json?all=true"
+        method: GET
+        headers:
+          X-API-Key: "{{ portainer_token }}"
+        status_code: 200
+        validate_certs: "{{ portainer_validate_certs }}"
+      register: pgup_health
+      retries: "{{ ((health_timeout | int) / (health_interval | int)) | round(0, 'ceil') | int }}"
+      delay: "{{ health_interval | int }}"
+      until: >-
+        stack_containers | map('regex_replace', '^', '/') | list
+        | difference(pgup_health.json | selectattr('State', 'equalto', 'running')
+                     | rejectattr('Status', 'search', '(unhealthy)') | rejectattr('Status', 'search', 'health: starting')
+                     | map(attribute='Names') | flatten | list) | length == 0
+      no_log: true
+
+    # What was done and what is left to the operator
+    - name: Report the result
+      ansible.builtin.debug:
+        msg: >-
+          {% if phase == 'upgrade' %}Stack '{{ stack_name }}' runs {{ pgup_image }} on {{ pgup_new_volume }} from {{ repo_ref }}.
+          Merge the pull request, then run this playbook with phase=finish so the stack tracks main again.
+          The old volume {{ pgup_live_volume }} is untouched; remove it once the upgrade has proved itself.
+          {%- else %}Stack '{{ stack_name }}' tracks main again and is healthy.{% endif %}
+          {{ (' Pre-upgrade backup ID: ' ~ dvbm_backup_id ~ '.') if dvbm_backup_id is defined else '' }}

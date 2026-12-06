@@ -1,0 +1,46 @@
+---
+# Semaphore task template Portainer | Postgres Upgrade; see docs/semaphore/templates.md for the project resources it names
+name: Portainer | Postgres Upgrade
+description: 'Moves a stack''s Postgres to a new major version: run Upgrade on the pull request''s branch before merging, then Finish on main after merging.'
+app: ansible
+playbook: ansible/playbooks/portainer/postgres-upgrade.yaml
+repository: Github-Homelab
+inventory: Gitlab Ansible Inventory
+# The upgrade phase runs on the pull request's branch, which carries the new image and volume
+allow_override_branch_in_task: true
+environments:
+  - Hashicorp Secrets
+survey_vars:
+  - name: phase
+    title: Phase
+    description: Upgrade on the pull request's branch before merging; Finish on main after merging
+    type: enum
+    required: true
+    values:
+      - name: Upgrade (branch, before merging)
+        value: upgrade
+      - name: Finish (main, after merging)
+        value: finish
+  - name: app_name
+    title: App
+    description: Matches docker/<app_name>/
+    required: true
+  - name: db_service
+    title: Database service
+    description: The compose service running Postgres, e.g. postgres
+    required: true
+    default_value: postgres
+  - name: repo_ref
+    title: Branch ref
+    description: 'Upgrade only: refs/heads/<the pull request''s branch>, the same branch this task runs on'
+  - name: portainer_endpoint
+    title: PortainerEndpoint
+    type: enum
+    required: true
+    default_value: TrueNAS-Scale
+    values:
+      - name: TrueNAS-Scale
+        value: TrueNAS-Scale
+  - name: health_timeout
+    title: Health Timeout (s)
+    default_value: '300'

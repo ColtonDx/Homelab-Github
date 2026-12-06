@@ -59,6 +59,7 @@ Optional: `NETBOX_URL` is the fallback when the inventory has no `netbox_url`, f
 | Linux Updates | (none) | [linux-updates.yaml](../../semaphore/templates/linux-updates.yaml) | `ansible/playbooks/maintenance/update-linux.yaml` |
 | Portainer Stack Creation | (none) | [portainer-stack-creation.yaml](../../semaphore/templates/portainer-stack-creation.yaml) | `ansible/playbooks/portainer/deploy-stack.yaml` |
 | Portainer Stack Update | (none) | [portainer-stack-update.yaml](../../semaphore/templates/portainer-stack-update.yaml) | `ansible/playbooks/portainer/update-stack.yaml` |
+| Portainer \| Postgres Upgrade | (none) | [portainer-postgres-upgrade.yaml](../../semaphore/templates/portainer-postgres-upgrade.yaml) | `ansible/playbooks/portainer/postgres-upgrade.yaml` |
 | Portainer \| Push Config | (none) | [portainer-push-config.yaml](../../semaphore/templates/portainer-push-config.yaml) | `ansible/playbooks/portainer/push-config.yaml` |
 | Semaphore \| Scheduled Job Alerts | (none) | [semaphore-scheduled-job-alerts.yaml](../../semaphore/templates/semaphore-scheduled-job-alerts.yaml) | `ansible/playbooks/semaphore/scheduled-job-alerts.yaml` |
 | SSH Key Rotation | (none) | [ssh-key-rotation.yaml](../../semaphore/templates/ssh-key-rotation.yaml) | `ansible/playbooks/maintenance/rotate-ssh-keys.yaml` |
