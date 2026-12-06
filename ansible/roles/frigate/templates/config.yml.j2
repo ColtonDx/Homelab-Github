@@ -68,6 +68,12 @@ go2rtc:
       - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_main.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}#video=copy#audio=copy#audio=opus"
     {{ camera.name }}_sub:
       - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_ext.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}"
+{% elif camera.stream | default('rtsp') == 'ffmpeg' %}
+    # ffmpeg reads the camera's RTSP instead of go2rtc's own client, for cameras whose packets go2rtc cannot parse or that drop tracks on reconnect
+    {{ camera.name }}:
+      - "ffmpeg:rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}#video=copy#audio=copy#audio=opus"
+    {{ camera.name }}_sub:
+      - "ffmpeg:rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.sub_path }}#video=copy"
 {% else %}
     {{ camera.name }}:
       - "rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}"
