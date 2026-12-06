@@ -54,6 +54,12 @@ snapshots:
 
 # go2rtc pulls each camera's streams once and restreams them, so Frigate and viewers add no load on the cameras
 go2rtc:
+{% if frigate_restream_port | int > 0 %}
+  # Clients on the network log in; Frigate's own reads on localhost are exempt
+  rtsp:
+    username: {{ frigate_restream_user | to_json }}
+    password: {{ frigate_restream_password | to_json }}
+{% endif %}
   streams:
 {% for camera in frigate_cameras %}
     {{ camera.name }}:

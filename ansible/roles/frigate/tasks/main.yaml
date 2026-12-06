@@ -1,5 +1,5 @@
 ---
-# Fail before changing anything when the storage, cameras or camera account are missing
+# Fail before changing anything when the storage, cameras or logins are missing
 - name: Check the settings and secrets are loaded
   ansible.builtin.assert:
     that:
@@ -8,9 +8,10 @@
       - frigate_cameras | rejectattr('name', 'match', '^[a-z0-9_]+$') | list | length == 0
       - frigate_rtsp_user | length > 0
       - frigate_rtsp_password | length > 0
+      - frigate_restream_port | int == 0 or (frigate_restream_user | length > 0 and frigate_restream_password | length > 0)
     fail_msg: >-
       Set frigate_nfs_source (server:/path) and frigate_cameras (names in lower case letters, digits and _), and load frigate_rtsp_user and
-      frigate_rtsp_password (from Vault) before applying this role.
+      frigate_rtsp_password (from Vault), plus the restream login when frigate_restream_port is set, before applying this role.
     quiet: true
 
 - name: Install the NFS client

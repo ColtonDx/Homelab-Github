@@ -24,6 +24,12 @@ frigate_mqtt_port: 1883
 frigate_mqtt_user: ""
 frigate_mqtt_password: ""
 
+# RTSP restream for clients such as Home Assistant's live view; 0 keeps it off the network
+# When set, go2rtc requires the login app-frigate.yaml loads from Vault; Frigate's own reads on localhost need none
+frigate_restream_port: 0
+frigate_restream_user: ""
+frigate_restream_password: ""
+
 # Cameras, each {name (lower case, letters, digits, _), host, main_path (recorded as-is), sub_path (used for detection),
 # optionally detect_width, detect_height (default the sub stream's 640x360) and detect_fps (default 5), objects (default frigate_objects)}
 frigate_cameras: []
