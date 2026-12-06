@@ -1,7 +1,17 @@
 # {{ ansible_managed }}
 # Frigate configuration from the inventory (role frigate); edits in Frigate's UI are replaced on the next run
+{% if frigate_mqtt_host | length > 0 %}
+# Events, sensors and switches for Home Assistant's Frigate integration
+mqtt:
+  enabled: true
+  host: {{ frigate_mqtt_host }}
+  port: {{ frigate_mqtt_port }}
+  user: {{ frigate_mqtt_user | to_json }}
+  password: {{ frigate_mqtt_password | to_json }}
+{% else %}
 mqtt:
   enabled: false
+{% endif %}
 
 auth:
   enabled: true
