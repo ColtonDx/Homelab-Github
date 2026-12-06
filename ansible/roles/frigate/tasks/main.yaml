@@ -8,10 +8,11 @@
       - frigate_cameras | rejectattr('name', 'match', '^[a-z0-9_]+$') | list | length == 0
       - frigate_rtsp_user | length > 0
       - frigate_rtsp_password | length > 0
-      - frigate_restream_port | int == 0 or (frigate_restream_user | length > 0 and frigate_restream_password | length > 0)
+      - frigate_restream_port | int == 0 or frigate_viewer_user | length > 0
+      - frigate_viewer_user | length == 0 or (frigate_viewer_user is match('^[A-Za-z0-9._]+$') and frigate_viewer_password | length >= 12)
     fail_msg: >-
       Set frigate_nfs_source (server:/path) and frigate_cameras (names in lower case letters, digits and _), and load frigate_rtsp_user and
-      frigate_rtsp_password (from Vault), plus the restream login when frigate_restream_port is set, before applying this role.
+      frigate_rtsp_password (from Vault), plus the viewer account when frigate_restream_port is set (user name of letters, digits, . and _; password of 12 or more characters), before applying this role.
     quiet: true
 
 - name: Install the NFS client
@@ -100,3 +101,46 @@
   retries: 40
   delay: 10
   when: not ansible_check_mode
+
+# The viewer account, through the loopback API, which Frigate treats as admin; skipped when no account is set
+- name: Keep the viewer account in step with Vault
+  when:
+    - frigate_viewer_user | length > 0
+    - not ansible_check_mode
+  block:
+    - name: List Frigate's users
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ frigate_internal_port }}/api/users"
+        return_content: true
+      register: frigate_users
+
+    - name: Create the viewer account
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ frigate_internal_port }}/api/users"
+        method: POST
+        body_format: json
+        body: {username: "{{ frigate_viewer_user }}", password: "{{ frigate_viewer_password }}", role: viewer}
+      when: frigate_viewer_user not in (frigate_users.json | map(attribute='username'))
+      changed_when: true
+      # The body carries the password
+      no_log: true
+
+    # Frigate cannot say whether the password differs, so it is set every run and not reported as a change
+    - name: Set the viewer account's password
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ frigate_internal_port }}/api/users/{{ frigate_viewer_user }}/password"
+        method: PUT
+        body_format: json
+        body: {password: "{{ frigate_viewer_password }}"}
+      when: frigate_viewer_user in (frigate_users.json | map(attribute='username'))
+      changed_when: false
+      no_log: true
+
+    - name: Keep the account a viewer
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ frigate_internal_port }}/api/users/{{ frigate_viewer_user }}/role"
+        method: PUT
+        body_format: json
+        body: {role: viewer}
+      when: frigate_users.json | selectattr('username', 'equalto', frigate_viewer_user) | rejectattr('role', 'equalto', 'viewer') | list | length > 0
+      changed_when: true
