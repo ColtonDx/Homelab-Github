@@ -10,9 +10,11 @@
       - frigate_rtsp_password | length > 0
       - frigate_restream_port | int == 0 or frigate_viewer_user | length > 0
       - frigate_viewer_user | length == 0 or (frigate_viewer_user is match('^[A-Za-z0-9._]+$') and frigate_viewer_password | length >= 12)
+      # The viewer account must not be Frigate's admin or the cameras' account
+      - frigate_viewer_user | length == 0 or (frigate_viewer_user != 'admin' and frigate_viewer_user != frigate_rtsp_user)
     fail_msg: >-
       Set frigate_nfs_source (server:/path) and frigate_cameras (names in lower case letters, digits and _), and load frigate_rtsp_user and
-      frigate_rtsp_password (from Vault), plus the viewer account when frigate_restream_port is set (user name of letters, digits, . and _; password of 12 or more characters), before applying this role.
+      frigate_rtsp_password (from Vault), plus the viewer account when frigate_restream_port is set (user name of letters, digits, . and _, not admin or the camera account; password of 12 or more characters), before applying this role.
     quiet: true
 
 - name: Install the NFS client
