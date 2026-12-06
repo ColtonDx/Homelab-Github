@@ -1,6 +1,6 @@
 ---
 # Installs Docker and the Frigate NVR on a dedicated VM, recording the cameras to an NFS share; safe to re-run
-# Vault: FRIGATE_RTSP_USER and FRIGATE_RTSP_PASSWORD at frigate (vault_frigate_path renames it); connection from VAULT_ADDR, VAULT_TOKEN and VAULT_KV_MOUNT
+# Vault: FRIGATE_RTSP_USER and FRIGATE_RTSP_PASSWORD at frigate (vault_frigate_path renames it), plus MQTT_USER and MQTT_PASSWORD when frigate_mqtt_host is set; connection from VAULT_ADDR, VAULT_TOKEN and VAULT_KV_MOUNT
 # Inventory: hosts in frigate_servers (or target_hosts), with frigate_nfs_source and frigate_cameras; every setting is in ansible/roles/frigate/defaults/main.yaml
 # HTTPS: set frigate_domain and this issues the UI's certificate with ACME, which also needs CF_API and CF_EMAIL at cloudflare
 - name: Install Frigate
@@ -10,7 +10,11 @@
 
   vars:
     # The Cloudflare credentials for the certificate's DNS challenge are only read when the UI has a domain
-    vault_secrets: "{{ frigate_vault_secrets + (frigate_acme_secrets if frigate_domain | default('') | length > 0 else []) }}"
+    # The MQTT login only when a broker is set
+    vault_secrets: >-
+      {{ frigate_vault_secrets
+         + (frigate_mqtt_secrets if frigate_mqtt_host | default('') | length > 0 else [])
+         + (frigate_acme_secrets if frigate_domain | default('') | length > 0 else []) }}
     frigate_vault_secrets:
       - path: "{{ vault_frigate_path | default('frigate') }}"
         field: FRIGATE_RTSP_USER
@@ -18,6 +22,13 @@
       - path: "{{ vault_frigate_path | default('frigate') }}"
         field: FRIGATE_RTSP_PASSWORD
         var: frigate_rtsp_password
+    frigate_mqtt_secrets:
+      - path: "{{ vault_frigate_path | default('frigate') }}"
+        field: MQTT_USER
+        var: frigate_mqtt_user
+      - path: "{{ vault_frigate_path | default('frigate') }}"
+        field: MQTT_PASSWORD
+        var: frigate_mqtt_password
     frigate_acme_secrets:
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
         field: CF_API

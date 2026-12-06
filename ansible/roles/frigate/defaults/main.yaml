@@ -17,6 +17,13 @@ frigate_nfs_options: "rw,noatime,hard,nfsvers=4.2,_netdev"
 frigate_rtsp_user: ""
 frigate_rtsp_password: ""
 
+# MQTT broker (e.g. Home Assistant's) for events, sensors and switches; empty leaves MQTT off
+# The login is loaded from Vault by app-frigate.yaml when a broker is set
+frigate_mqtt_host: ""
+frigate_mqtt_port: 1883
+frigate_mqtt_user: ""
+frigate_mqtt_password: ""
+
 # Cameras, each {name (lower case, letters, digits, _), host, main_path (recorded as-is), sub_path (used for detection),
 # optionally detect_width, detect_height (default the sub stream's 640x360) and detect_fps (default 5), objects (default frigate_objects)}
 frigate_cameras: []
