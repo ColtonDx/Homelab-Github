@@ -16,7 +16,7 @@ max_replacements: 1
 # Each host in this group becomes one member; storage_pool, gateway and the template come from terraform_defaults unless a host sets its own
 group: vault_cluster
 
-# Run after an apply to install Vault on every member; initialising and unsealing stay by hand
+# Run after an apply to install OpenBao on every member; members unseal themselves, initialising stays by hand
 install:
-  playbook: ansible/playbooks/deployment/app-vault-cluster.yaml
+  playbook: ansible/playbooks/deployment/app-openbao-cluster.yaml
   hosts: vault_cluster
