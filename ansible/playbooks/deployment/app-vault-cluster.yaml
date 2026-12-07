@@ -132,6 +132,17 @@
         backup: true
       register: vault_config_result
 
+    # Points the vault CLI at this member by the name its certificate covers, so a login shell needs no VAULT_ADDR of its own
+    - name: Set VAULT_ADDR for login shells
+      ansible.builtin.copy:
+        dest: /etc/profile.d/vault.sh
+        content: |
+          # Managed by ansible/playbooks/deployment/app-vault-cluster.yaml
+          export VAULT_ADDR="https://{{ vault_domain }}:{{ vault_port | default(8200) }}"
+        owner: root
+        group: root
+        mode: "0644"
+
     # Starting a stopped Vault loses nothing, since it was sealed already
     - name: Enable and start Vault
       ansible.builtin.systemd:
