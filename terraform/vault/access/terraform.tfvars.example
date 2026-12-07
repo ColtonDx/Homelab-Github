@@ -1,0 +1,12 @@
+# Example values for a direct run; through Semaphore these come from the inventory's vault_access dict
+roles = {
+  apps = {
+    read  = ["apps/*", "infra/portainer"]
+    cidrs = ["192.0.2.10/32"]
+  }
+  infra = {
+    read  = ["infra/*"]
+    extra = [{ path = "ssh-client-signer/sign/proxmox-ansible", capabilities = ["update"] }]
+    cidrs = ["192.0.2.11/32"]
+  }
+}
