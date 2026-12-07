@@ -5,6 +5,8 @@
 # No secret IDs are created here, so the state holds no credentials; each runner is enrolled separately
 
 terraform {
+  required_version = ">= 1.7.0"
+
   # Garage stores the state; its endpoint and credentials come from the AWS_* environment variables
   backend "s3" {
     bucket                      = "terraform"
@@ -58,7 +60,7 @@ locals {
 }
 
 resource "vault_policy" "role" {
-  for_each = var.roles
+  for_each = var.enabled ? var.roles : {}
 
   name   = "${var.name_prefix}${each.key}"
   policy = local.role_policies[each.key]
@@ -66,6 +68,8 @@ resource "vault_policy" "role" {
 
 # Full rights for the human administrator's login, which is attached separately; automation never gets this policy
 resource "vault_policy" "admin" {
+  count = var.enabled ? 1 : 0
+
   name   = "${var.name_prefix}admin"
   policy = <<-EOT
     path "*" {
@@ -76,6 +80,8 @@ resource "vault_policy" "admin" {
 
 # Its own AppRole mount, so the tiers never share or clash with a hand-made one
 resource "vault_auth_backend" "approle" {
+  count = var.enabled ? 1 : 0
+
   type        = "approle"
   path        = var.approle_mount
   description = "Automation runners, one role per tier"
@@ -83,9 +89,9 @@ resource "vault_auth_backend" "approle" {
 
 # Secret IDs and tokens only work from the runner's own address, and tokens live an hour at most
 resource "vault_approle_auth_backend_role" "role" {
-  for_each = var.roles
+  for_each = var.enabled ? var.roles : {}
 
-  backend               = vault_auth_backend.approle.path
+  backend               = vault_auth_backend.approle[0].path
   role_name             = each.key
   token_policies        = [vault_policy.role[each.key].name]
   token_ttl             = var.token_ttl
@@ -94,4 +100,15 @@ resource "vault_approle_auth_backend_role" "role" {
   secret_id_bound_cidrs = each.value.cidrs
   secret_id_ttl         = var.secret_id_ttl
   token_type            = "service"
+}
+
+# Keeps the existing single resources in place now that enabled can switch them off
+moved {
+  from = vault_policy.admin
+  to   = vault_policy.admin[0]
+}
+
+moved {
+  from = vault_auth_backend.approle
+  to   = vault_auth_backend.approle[0]
 }

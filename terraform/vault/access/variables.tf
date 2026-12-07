@@ -1,3 +1,9 @@
+variable "enabled" {
+  type        = bool
+  description = "False removes everything this project manages from the Vault it points at, e.g. before pointing it at another Vault"
+  default     = true
+}
+
 variable "kv_mount" {
   type        = string
   description = "KV version 2 mount that holds the secrets"

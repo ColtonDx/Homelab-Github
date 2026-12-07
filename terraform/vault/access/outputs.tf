@@ -5,5 +5,5 @@ output "policies" {
 
 output "approle_mount" {
   description = "Path of the runners' AppRole auth mount"
-  value       = vault_auth_backend.approle.path
+  value       = one(vault_auth_backend.approle[*].path)
 }
