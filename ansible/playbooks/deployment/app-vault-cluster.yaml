@@ -25,7 +25,7 @@
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
         field: CF_EMAIL
         var: acme_email
-    # Every other member of the group is a join target, so any one of them can be the leader
+    # Every other member of the group is a join target, so any one of them can be the leader; reject keeps the group's order so the file stays the same between runs
     vault_config: |
       # Managed by ansible/playbooks/deployment/app-vault-cluster.yaml
       ui = true
@@ -36,7 +36,7 @@
       storage "raft" {
         path    = "/opt/vault/data"
         node_id = "{{ inventory_hostname }}"
-      {% for peer in groups['vault_cluster'] | difference([inventory_hostname]) %}
+      {% for peer in groups['vault_cluster'] | reject('equalto', inventory_hostname) %}
 
         retry_join {
           leader_api_addr = "https://{{ hostvars[peer].vault_domain }}:{{ hostvars[peer].vault_port | default(8200) }}"
