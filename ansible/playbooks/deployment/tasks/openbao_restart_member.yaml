@@ -1,0 +1,31 @@
+---
+# Task file: restarts OpenBao on one cluster member (openbao_member) and waits until it is serving again; called by app-openbao-cluster.yaml once per member
+# An initialised member must come back unsealed; one never initialised only has to answer
+- name: Restart OpenBao on {{ openbao_member }}
+  ansible.builtin.systemd:
+    name: openbao
+    state: restarted
+  delegate_to: "{{ openbao_member }}"
+
+# Exit code 0 is unsealed and 2 is sealed
+- name: Wait for {{ openbao_member }} to serve again
+  ansible.builtin.command:
+    argv: [bao, status, -format=json]
+  environment: "{{ openbao_local_env }}"
+  delegate_to: "{{ openbao_member }}"
+  register: openbao_member_status
+  retries: 20
+  delay: 3
+  until: >-
+    openbao_member_status.rc == 0
+    or (openbao_member_status.rc == 2 and not (openbao_member_status.stdout | default('{}', true) | from_json).initialized | default(false))
+  failed_when: false
+  changed_when: false
+
+# Stops the loop here, so a member that won't unseal never takes a second one down with it
+- name: Stop if {{ openbao_member }} did not come back
+  ansible.builtin.assert:
+    that:
+      - openbao_member_status.rc == 0
+        or (openbao_member_status.rc == 2 and not (openbao_member_status.stdout | default('{}', true) | from_json).initialized | default(false))
+    fail_msg: "{{ openbao_member }} is not serving after its restart; check its seal key and journal before restarting another member."

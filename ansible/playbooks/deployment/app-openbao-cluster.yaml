@@ -1,0 +1,299 @@
+---
+# Installs an OpenBao cluster with integrated (Raft) storage on the vault_cluster hosts; the members find each other through retry_join; safe to re-run
+# Members unseal themselves with a static seal key at openbao_seal_key_path; the first run generates one key on the first member and copies
+# it to the others, and a later run never replaces it. Losing every copy of the key loses the data, so keep copies off the members too
+# Inventory per member: vault_domain (its own name, which its certificate is issued for); optional vault_port (default 8200), vault_cluster_port (default 8201)
+# openbao_replace_vault=true removes a HashiCorp Vault install and its data from the members first, to move a cluster to OpenBao; unset it afterwards
+# Never initialises OpenBao: run bao operator init on one member and keep the recovery keys yourself
+- name: Install the OpenBao cluster
+  hosts: vault_cluster
+  become: true
+  gather_facts: true
+
+  vars:
+    # The signed release package; the checksum comes from the release's GPG-signed checksums.txt
+    openbao_version: "2.7.3"
+    openbao_deb_sha256: 0800c71469c1d7a5d5c9fb37ce0e441cad97d9fe122dab70391c8371e290b935
+    openbao_config_path: /etc/openbao/openbao.hcl
+    openbao_seal_key_path: /etc/openbao/unseal.key
+    # Talk to the local server; the certificate is issued for vault_domain, not 127.0.0.1
+    openbao_local_env:
+      VAULT_ADDR: "https://127.0.0.1:{{ vault_port | default(8200) }}"
+      VAULT_SKIP_VERIFY: "true"
+    # The Cloudflare credentials for the certificate's DNS challenge, read from the Vault the job is connected to
+    vault_secrets:
+      - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
+        field: CF_API
+        var: cloudflare_api_token
+      - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
+        field: CF_EMAIL
+        var: acme_email
+    # Every other member of the group is a join target, so any one of them can be the leader; reject keeps the group's order so the file stays the same between runs
+    openbao_config: |
+      # Managed by ansible/playbooks/deployment/app-openbao-cluster.yaml
+      ui = true
+      api_addr = "https://{{ vault_domain }}:{{ vault_port | default(8200) }}"
+      cluster_addr = "https://{{ vault_domain }}:{{ vault_cluster_port | default(8201) }}"
+
+      storage "raft" {
+        path    = "/opt/openbao/data"
+        node_id = "{{ inventory_hostname }}"
+      {% for peer in groups['vault_cluster'] | reject('equalto', inventory_hostname) %}
+
+        retry_join {
+          leader_api_addr = "https://{{ hostvars[peer].vault_domain }}:{{ hostvars[peer].vault_port | default(8200) }}"
+        }
+      {% endfor %}
+      }
+
+      listener "tcp" {
+        address         = "0.0.0.0:{{ vault_port | default(8200) }}"
+        cluster_address = "0.0.0.0:{{ vault_cluster_port | default(8201) }}"
+        tls_cert_file   = "/opt/openbao/tls/tls.crt"
+        tls_key_file    = "/opt/openbao/tls/tls.key"
+      }
+
+      seal "static" {
+        current_key_id = "{{ openbao_seal_key_id | default('static-1') }}"
+        current_key    = "file://{{ openbao_seal_key_path }}"
+      }
+
+  pre_tasks:
+    # The package is a .deb
+    - name: Validate supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == "Debian"
+        fail_msg: "This playbook supports Debian/Ubuntu hosts only."
+
+    # Every member needs its own name, which the others join it by
+    - name: Validate the inputs
+      ansible.builtin.assert:
+        that:
+          - groups['vault_cluster'] | map('extract', hostvars, 'vault_domain') | select('defined') | list | length == groups['vault_cluster'] | length
+        fail_msg: "Every vault_cluster host needs vault_domain set in the inventory."
+
+  tasks:
+    # Vault and OpenBao both want port 8200, and Vault's Raft data can't be read by OpenBao, so the old install goes entirely
+    - name: Remove HashiCorp Vault
+      when: openbao_replace_vault | default(false) | bool
+      block:
+        # The unit may be missing on a member that never had Vault
+        - name: Stop Vault
+          ansible.builtin.systemd:
+            name: vault
+            state: stopped
+            enabled: false
+          failed_when: false
+
+        - name: Remove the Vault package
+          ansible.builtin.apt:
+            name: vault
+            state: absent
+            purge: true
+
+        # Its data, config, certificate copy and CLI profile
+        - name: Remove Vault's files
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: [/opt/vault, /etc/vault.d, /etc/profile.d/vault.sh]
+
+    # Kept in /var/cache so a re-run downloads nothing when the version is unchanged
+    - name: Download the OpenBao package
+      ansible.builtin.get_url:
+        url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_version }}/openbao_{{ openbao_version }}_linux_amd64.deb"
+        dest: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
+        checksum: "sha256:{{ openbao_deb_sha256 }}"
+        mode: "0644"
+
+    # Tells a brand-new member, whose packaged sample config can be replaced freely, from one that already ran OpenBao
+    - name: Check whether OpenBao was already installed
+      ansible.builtin.stat:
+        path: /usr/bin/bao
+      register: openbao_preinstalled
+
+    - name: Install OpenBao
+      ansible.builtin.apt:
+        deb: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
+      register: openbao_package
+
+    # Members join each other by name, so every member's name is published as a DNS-only record first
+    - name: Publish the members' names in OPNsense Dnsmasq
+      ansible.builtin.include_tasks: ../opnsense/tasks/dnsmasq_reserve_ip.yaml
+      vars:
+        opnsense_reservations: "{{ openbao_member_records | from_json }}"
+        openbao_member_records: >-
+          [{% for member in groups['vault_cluster'] %}{{ {'name': hostvars[member].vault_domain.split('.') | first,
+            'domain': hostvars[member].vault_domain.split('.')[1:] | join('.'), 'ip': hostvars[member].ansible_host} | to_json }}{{
+            ',' if not loop.last }}{% endfor %}]
+      run_once: true
+
+    # The Cloudflare credentials the DNS challenge needs
+    - name: Load Vault secrets
+      ansible.builtin.include_tasks: ../../tasks/var_lookup.yaml
+
+    # Reloads only a running OpenBao, since the first certificate arrives before it has started
+    - name: Issue and install the member's certificate
+      ansible.builtin.include_tasks: ../tls/tasks/issue_certificate.yaml
+      vars:
+        acme_domain: "{{ vault_domain }}"
+        acme_ssl_dir: /opt/openbao/tls
+        acme_key_path: /opt/openbao/tls/tls.key
+        acme_fullchain_path: /opt/openbao/tls/tls.crt
+        acme_reloadcmd: >-
+          chown openbao:openbao /opt/openbao/tls/tls.key /opt/openbao/tls/tls.crt
+          && chmod 0600 /opt/openbao/tls/tls.key
+          && { ! systemctl is-active --quiet openbao || systemctl reload openbao; }
+        acme_ssl_owner: openbao
+        acme_ssl_group: openbao
+
+    # The seal key: one key for every member, made once and never replaced, since the data can't be read without it
+    - name: Look for each member's seal key
+      ansible.builtin.stat:
+        path: "{{ openbao_seal_key_path }}"
+        checksum_algorithm: sha256
+      register: openbao_key_stat
+
+    - name: Find the members that hold the seal key
+      ansible.builtin.set_fact:
+        openbao_key_holders: "{{ ansible_play_hosts | map('extract', hostvars) | selectattr('openbao_key_stat.stat.exists') | map(attribute='inventory_hostname') | list }}"
+      run_once: true
+
+    # Only when no member has one, so a lost member never causes a new key
+    # Created readable by its owner only from the first byte
+    - name: Generate the seal key on the first member
+      ansible.builtin.shell:
+        cmd: umask 0377 && openssl rand -out {{ openbao_seal_key_path }} 32
+        creates: "{{ openbao_seal_key_path }}"
+      delegate_to: "{{ ansible_play_hosts | first }}"
+      run_once: true
+      when: openbao_key_holders | length == 0
+
+    # Read from a member that has it, held only in memory on the controller and never logged
+    - name: Read the seal key
+      ansible.builtin.slurp:
+        src: "{{ openbao_seal_key_path }}"
+      delegate_to: "{{ (openbao_key_holders + ansible_play_hosts) | first }}"
+      run_once: true
+      register: openbao_seal_key
+      no_log: true
+
+    # Written as raw bytes through stdin, so the key never appears on a command line
+    - name: Copy the seal key to members without one
+      ansible.builtin.shell:
+        cmd: umask 0377 && base64 -d > {{ openbao_seal_key_path }}
+        stdin: "{{ openbao_seal_key.content }}"
+        creates: "{{ openbao_seal_key_path }}"
+      no_log: true
+
+    - name: Restrict the seal key to OpenBao
+      ansible.builtin.file:
+        path: "{{ openbao_seal_key_path }}"
+        owner: openbao
+        group: openbao
+        mode: "0400"
+
+    # Members with different keys could never unseal each other's data, so stop before starting anything
+    - name: Read the seal key's checksum
+      ansible.builtin.stat:
+        path: "{{ openbao_seal_key_path }}"
+        checksum_algorithm: sha256
+      register: openbao_key_check
+
+    - name: Check every member holds the same seal key
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts | map('extract', hostvars, ['openbao_key_check', 'stat', 'checksum']) | unique | length == 1
+        fail_msg: "The members hold different seal keys; find the one the cluster's data was sealed with before going on."
+      run_once: true
+
+    # Read the current config so a hand-made one is never overwritten silently
+    - name: Read the current OpenBao config
+      ansible.builtin.slurp:
+        src: "{{ openbao_config_path }}"
+      register: openbao_config_current
+      failed_when: false
+
+    # The package's sample, a config this playbook wrote (its header line) or an identical one is replaced; anything else stops the run
+    - name: Stop before replacing a different config
+      ansible.builtin.assert:
+        that:
+          - openbao_config_current.content is not defined
+            or (openbao_config_current.content | b64decode) == openbao_config
+            or (openbao_config_current.content | b64decode).startswith(openbao_config.splitlines() | first)
+            or not openbao_preinstalled.stat.exists
+            or openbao_config_overwrite | default(false) | bool
+        fail_msg: >-
+          {{ openbao_config_path }} differs from the config this playbook manages. Compare them with --check --diff,
+          then re-run with -e openbao_config_overwrite=true to replace it, or update the config in this playbook to match.
+
+    # Keeps a dated copy of whatever it replaces
+    - name: Write the OpenBao config
+      ansible.builtin.copy:
+        dest: "{{ openbao_config_path }}"
+        content: "{{ openbao_config }}"
+        owner: openbao
+        group: openbao
+        mode: "0640"
+        backup: true
+      register: openbao_config_result
+
+    # Points the CLI at this member by the name its certificate covers, so a login shell needs no address of its own
+    - name: Set the CLI address for login shells
+      ansible.builtin.copy:
+        dest: /etc/profile.d/openbao.sh
+        content: |
+          # Managed by ansible/playbooks/deployment/app-openbao-cluster.yaml
+          export BAO_ADDR="https://{{ vault_domain }}:{{ vault_port | default(8200) }}"
+          export VAULT_ADDR="$BAO_ADDR"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable and start OpenBao
+      ansible.builtin.systemd:
+        name: openbao
+        enabled: true
+        state: started
+      register: openbao_started
+
+    # A just-started member already runs the new package and config
+    - name: Work out whether a restart is needed
+      ansible.builtin.set_fact:
+        openbao_restart_needed: "{{ not (openbao_started is changed) and (openbao_package is changed or openbao_config_result is changed) }}"
+
+    # Members unseal themselves, so a restart is safe; each one is back before the next goes, so the cluster keeps its majority
+    - name: Restart members with a new package or config, one at a time
+      ansible.builtin.include_tasks: tasks/openbao_restart_member.yaml
+      loop: "{{ ansible_play_hosts | map('extract', hostvars) | selectattr('openbao_restart_needed') | map(attribute='inventory_hostname') | list }}"
+      loop_control:
+        loop_var: openbao_member
+      run_once: true
+
+    # Exit code 0 is unsealed and 2 is sealed; an initialised member should come back unsealed within a minute
+    - name: Read OpenBao's status
+      ansible.builtin.command:
+        argv: [bao, status, -format=json]
+      environment: "{{ openbao_local_env }}"
+      register: openbao_status
+      retries: 20
+      delay: 3
+      until: >-
+        openbao_status.rc == 0
+        or (openbao_status.rc == 2 and not (openbao_status.stdout | default('{}', true) | from_json).initialized | default(false))
+      failed_when: openbao_status.rc not in [0, 2]
+      changed_when: false
+      check_mode: false
+
+    # Says exactly what, if anything, is left to do by hand
+    - name: Report the member's state
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: OpenBao {{ openbao_state.version }},
+          {{ 'not initialised; if no member is, run bao operator init on one of them and keep the recovery keys safely; members unseal themselves'
+             if not openbao_state.initialized
+             else 'sealed; check that its seal key matches the other members' if openbao_state.sealed
+             else 'initialised and unsealed' }}
+      vars:
+        openbao_state: "{{ openbao_status.stdout | from_json }}"
