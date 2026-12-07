@@ -37,7 +37,8 @@ frigate_viewer_password: ""
 # optionally detect_width, detect_height (default the sub stream's 640x360) and detect_fps (default 5), objects (default frigate_objects),
 # and stream: flv to pull a Reolink camera over HTTP-FLV (port 80) instead of RTSP (main_path and sub_path are then unused),
 # or stream: ffmpeg to read its RTSP through ffmpeg instead of go2rtc's own client,
-# and onvif_port for a PTZ camera's ONVIF service (Reolink: 8000), which adds pan, tilt and zoom controls}
+# onvif_port for a PTZ camera's ONVIF service (Reolink: 8000), which adds pan, tilt and zoom controls,
+# and filters, Frigate's per-object limits (e.g. {person: {min_score: 0.6, threshold: 0.8}}) for a camera with false detections}
 frigate_cameras: []
 
 # Objects detection looks for on every camera unless a camera lists its own

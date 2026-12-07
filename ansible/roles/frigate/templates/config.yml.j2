@@ -102,6 +102,10 @@ cameras:
       fps: {{ camera.detect_fps | default(5) }}
     objects:
       track: {{ camera.objects | default(frigate_objects) | to_json }}
+{% if camera.filters is defined %}
+      # Per-object score and size limits for this camera, to cut false detections
+      filters: {{ camera.filters | to_json }}
+{% endif %}
 {% if camera.onvif_port is defined %}
     # Pan, tilt and zoom from Frigate's live view, through the camera's ONVIF service and the same login as its streams
     onvif:
