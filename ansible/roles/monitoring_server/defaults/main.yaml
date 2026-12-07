@@ -6,7 +6,7 @@ monitoring_server_dir: /opt/monitoring
 # renovate: datasource=docker depName=grafana/grafana
 monitoring_server_grafana_version: "13.3.2"
 # renovate: datasource=docker depName=grafana/loki
-monitoring_server_loki_version: "3.7.10"
+monitoring_server_loki_version: "3.7.11"
 # renovate: datasource=docker depName=prom/prometheus
 monitoring_server_prometheus_version: "v3.16.0"
 # renovate: datasource=docker depName=grafana/alloy
@@ -15,10 +15,10 @@ monitoring_server_alloy_version: "v1.22.0"
 monitoring_server_pve_exporter_version: "3.12.0"
 # nginx for the gateway in front of Loki and Prometheus, pinned by digest
 # renovate: datasource=docker depName=nginx
-monitoring_server_gateway_image: "nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94"
+monitoring_server_gateway_image: "nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
 # OPNsense exporter and MaxMind's GeoIP database updater, pinned by digest
 # renovate: datasource=docker depName=ghcr.io/athennamind/opnsense-exporter
-monitoring_server_opnsense_exporter_image: "ghcr.io/athennamind/opnsense-exporter:0.0.19@sha256:e1f79c770dba7d3165e12836e4b6f849be93a8b2a25116b7ea11c5da8c3ad2db"
+monitoring_server_opnsense_exporter_image: "ghcr.io/athennamind/opnsense-exporter:0.0.23@sha256:0f799a18fe3d673b7db8f415a4bbc473cf651578dc28856077c50d07524a41f0"
 # renovate: datasource=docker depName=ghcr.io/maxmind/geoipupdate
 monitoring_server_geoipupdate_image: "ghcr.io/maxmind/geoipupdate:v8.0.0@sha256:51e70dd6f16cd3e4d845ac02d09940b10772a75b9d741427d235a78570923c1d"
 
