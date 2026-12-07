@@ -16,4 +16,7 @@ max_replacements: 1
 # Each host in this group becomes one member; storage_pool, gateway and the template come from terraform_defaults unless a host sets its own
 group: vault_cluster
 
-# No install entry yet: the VMs are built empty, and the playbook that installs Vault and forms the cluster comes later
+# Run after an apply to install Vault on every member; initialising and unsealing stay by hand
+install:
+  playbook: ansible/playbooks/deployment/app-vault-cluster.yaml
+  hosts: vault_cluster
