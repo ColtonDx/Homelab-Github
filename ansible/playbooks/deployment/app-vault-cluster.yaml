@@ -108,12 +108,13 @@
       register: vault_config_current
       failed_when: false
 
-    # Only a host this run installed Vault on can have its config replaced without asking
+    # A config this playbook wrote (its header line) or a fresh install's packaged one is replaced; any other config stops the run
     - name: Stop before replacing a different config
       ansible.builtin.assert:
         that:
           - vault_config_current.content is not defined
             or (vault_config_current.content | b64decode) == vault_config
+            or (vault_config_current.content | b64decode).startswith(vault_config.splitlines() | first)
             or not vault_preinstalled.stat.exists
             or vault_config_overwrite | default(false) | bool
         fail_msg: >-
