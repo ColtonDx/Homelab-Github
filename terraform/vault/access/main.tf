@@ -1,0 +1,97 @@
+# Vault access in code: one policy and one AppRole per automation tier, each reading only its own KV paths, plus an admin policy
+# Normally run through ansible/playbooks/terraform/build-project.yaml, which fills the variables from the inventory as sources.yaml describes
+# The provider takes VAULT_ADDR and VAULT_TOKEN from the environment; the token needs rights to write policies and AppRoles
+# A direct run also needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL_S3 for Garage, and site values in terraform.tfvars
+# No secret IDs are created here, so the state holds no credentials; each runner is enrolled separately
+
+terraform {
+  # Garage stores the state; its endpoint and credentials come from the AWS_* environment variables
+  backend "s3" {
+    bucket                      = "terraform"
+    key                         = "vault-access.tfstate"
+    region                      = "garage"
+    skip_requesting_account_id  = true
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    use_path_style              = true
+  }
+
+  required_providers {
+    vault = {
+      source  = "hashicorp/vault"
+      version = "5.14.0"
+    }
+  }
+}
+
+provider "vault" {}
+
+locals {
+  # Each tier's policy: read its KV documents, use its other Vault endpoints, and replace its own secret ID (the runner's weekly rotation)
+  role_policies = {
+    for name, role in var.roles : name => join("\n\n", [for block in concat(
+      [for path in role.read : <<-EOT
+        path "${var.kv_mount}/data/${path}" {
+          capabilities = ["read"]
+        }
+        EOT
+      ],
+      [for rule in role.extra : <<-EOT
+        path "${rule.path}" {
+          capabilities = ${jsonencode(rule.capabilities)}
+        }
+        EOT
+      ],
+      [<<-EOT
+        path "auth/${var.approle_mount}/role/${name}/secret-id" {
+          capabilities = ["update"]
+        }
+
+        path "auth/${var.approle_mount}/role/${name}/secret-id-accessor/destroy" {
+          capabilities = ["update"]
+        }
+        EOT
+      ]
+    ) : trimspace(block)])
+  }
+}
+
+resource "vault_policy" "role" {
+  for_each = var.roles
+
+  name   = "${var.name_prefix}${each.key}"
+  policy = local.role_policies[each.key]
+}
+
+# Full rights for the human administrator's login, which is attached separately; automation never gets this policy
+resource "vault_policy" "admin" {
+  name   = "${var.name_prefix}admin"
+  policy = <<-EOT
+    path "*" {
+      capabilities = ["create", "read", "update", "delete", "list", "patch", "sudo"]
+    }
+    EOT
+}
+
+# Its own AppRole mount, so the tiers never share or clash with a hand-made one
+resource "vault_auth_backend" "approle" {
+  type        = "approle"
+  path        = var.approle_mount
+  description = "Automation runners, one role per tier"
+}
+
+# Secret IDs and tokens only work from the runner's own address, and tokens live an hour at most
+resource "vault_approle_auth_backend_role" "role" {
+  for_each = var.roles
+
+  backend               = vault_auth_backend.approle.path
+  role_name             = each.key
+  token_policies        = [vault_policy.role[each.key].name]
+  token_ttl             = var.token_ttl
+  token_max_ttl         = var.token_ttl
+  token_bound_cidrs     = each.value.cidrs
+  secret_id_bound_cidrs = each.value.cidrs
+  secret_id_ttl         = var.secret_id_ttl
+  token_type            = "service"
+}

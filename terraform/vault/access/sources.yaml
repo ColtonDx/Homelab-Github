@@ -1,0 +1,8 @@
+---
+# Tells ansible/playbooks/terraform/build-project.yaml where this project's inputs come from; locations only, never values
+
+# State file in Garage; tf_backend=local replaces it with local state for a bootstrap run
+state_key: vault-access.tfstate
+
+# The inventory dict that supplies the variables (kv_mount, roles and the rest); the Vault token itself comes from the environment
+inventory: vault_access

@@ -1,0 +1,44 @@
+variable "kv_mount" {
+  type        = string
+  description = "KV version 2 mount that holds the secrets"
+  default     = "secret"
+}
+
+variable "approle_mount" {
+  type        = string
+  description = "Path of the AppRole auth mount for the automation runners"
+  default     = "runners"
+}
+
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for the policy names, so they stand apart from hand-made ones"
+  default     = "iac-"
+}
+
+variable "roles" {
+  type = map(object({
+    # KV paths (under kv_mount, without data/) the tier reads; a trailing * covers everything below
+    read = list(string)
+    # Other Vault paths and capabilities, e.g. an SSH signing role
+    extra = optional(list(object({
+      path         = string
+      capabilities = list(string)
+    })), [])
+    # Addresses (CIDR) the tier's runner logs in from
+    cidrs = list(string)
+  }))
+  description = "One entry per automation tier: what it reads and where its runner logs in from"
+}
+
+variable "token_ttl" {
+  type        = number
+  description = "Lifetime of a runner's Vault token in seconds; it cannot be renewed past this"
+  default     = 3600
+}
+
+variable "secret_id_ttl" {
+  type        = number
+  description = "Lifetime of a secret ID in seconds; the runner replaces its own well before this"
+  default     = 2592000
+}
