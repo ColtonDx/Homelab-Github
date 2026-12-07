@@ -1,7 +1,8 @@
 ---
-# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives the copy to a backup share
+# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives and encrypts the copy and pushes it
+# to the backup server (tasks/push_backup.yaml, folder Plex)
 # Extra vars: target_hosts (default plex)
-# Inventory: plex_data_dir, plex_backup_dest (default /mnt/media/PlexBackups) and plex_service_name (default plexmediaserver) override the defaults
+# Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
 - name: Back up Plex Media Server
   hosts: "{{ target_hosts | default('plex') }}"
@@ -10,14 +11,12 @@
 
   vars:
     data_dir: "{{ plex_data_dir | default('/var/lib/plexmediaserver/Library/Application Support/Plex Media Server') }}"
-    backup_dest: "{{ plex_backup_dest | default('/mnt/media/PlexBackups') }}"
     service_name: "{{ plex_service_name | default('plexmediaserver') }}"
     # Includes the time so two runs on the same day never share a temp folder or archive name
     stamp: "{{ ansible_facts.date_time.iso8601_basic_short }}"
     temp_dir: "/tmp/plex_backup_{{ stamp }}"
     temp_archive: "/tmp/plex_backup_{{ stamp }}.tar.gz"
     temp_encrypted: "/tmp/plex_backup_{{ stamp }}.tar.gz.age"
-    final_archive: "{{ backup_dest }}/plex_backup_{{ stamp }}.tar.gz.age"
     # Items under the data directory worth keeping; any a given Plex version lacks are skipped
     include_items:
       - Codecs
@@ -38,10 +37,10 @@
         fail_msg: Set backup_age_recipients (age public keys) in the inventory; Plex backups are always encrypted.
         quiet: true
 
-    # age encrypts to public keys, so this host can write backups but never read them back
-    - name: Install age
+    # age encrypts to public keys, so this host can write backups but never read them back; rsync copies them to the backup server
+    - name: Install age and rsync
       ansible.builtin.package:
-        name: age
+        name: [age, rsync]
         state: present
 
     # Find which items exist on this server so a missing one is skipped rather than failing the run
@@ -52,7 +51,7 @@
       register: item_stats
 
     # Plex is only stopped inside this block, so the rescue and cleanup below always run around it
-    - name: Copy Plex data, archive it and copy it to the backup share
+    - name: Copy Plex data, archive it and push it to the backup server
       block:
         # Plex must be stopped so its databases are copied in a consistent state
         - name: Stop Plex Media Server
@@ -91,24 +90,18 @@
             format: gz
             mode: "0600"
 
-        # Encrypted on this host before it is copied, so only ciphertext reaches the share
+        # Encrypted on this host before it leaves, so only ciphertext reaches the backup server
         - name: Encrypt the archive
           ansible.builtin.command:
             argv: "{{ ['age'] + (['-r'] | product(backup_age_recipients) | flatten) + ['-o', temp_encrypted, temp_archive] }}"
           changed_when: true
 
-        # Created on the share if this is the first backup
-        - name: Ensure the backup destination exists
-          ansible.builtin.file:
-            path: "{{ backup_dest }}"
-            state: directory
-            mode: "0750"
-
-        # The copy module fails on SMB shares, so a plain cp is used
-        - name: Copy the archive to the backup share
-          ansible.builtin.command:
-            argv: [cp, "{{ temp_encrypted }}", "{{ final_archive }}"]
-          changed_when: true
+        # Over SSH with a key that can only add files to the Plex folder; the server's snapshots keep the history
+        - name: Copy the backup to the backup server
+          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
+          vars:
+            backup_push_folder: Plex
+            backup_push_files: ["{{ temp_encrypted }}"]
 
       rescue:
         # Never leave Plex down because a step after stopping it failed
