@@ -174,7 +174,7 @@
     - name: Read the seal key
       ansible.builtin.slurp:
         src: "{{ openbao_seal_key_path }}"
-      delegate_to: "{{ (openbao_key_holders + ansible_play_hosts) | first }}"
+      delegate_to: "{{ (openbao_key_holders | default([]) + ansible_play_hosts) | first }}"
       run_once: true
       register: openbao_seal_key
       no_log: true
