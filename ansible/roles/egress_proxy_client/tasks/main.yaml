@@ -87,7 +87,8 @@
       {{ ((egress_proxy_client_dropins.results | default([])) + (egress_proxy_client_removed.results | default([])))
          | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='item') | list
          | intersect(egress_proxy_client_units)
-         | reject('equalto', '' if egress_proxy_client_restart_docker | bool else 'docker') | list }}
+         | reject('equalto', '' if egress_proxy_client_restart_docker | bool else 'docker')
+         | difference(egress_proxy_client_no_restart) }}
 
 - name: Reload systemd after a drop-in change
   ansible.builtin.systemd_service:
@@ -99,3 +100,8 @@
     name: "{{ item }}"
     state: restarted
   loop: "{{ egress_proxy_client_restart }}"
+
+- name: Report services left for a later restart
+  ansible.builtin.debug:
+    msg: "Restart these when nothing is running for the proxy setting to apply: {{ egress_proxy_client_no_restart | intersect(egress_proxy_client_units) | join(', ') }}"
+  when: egress_proxy_client_no_restart | intersect(egress_proxy_client_units) | length > 0

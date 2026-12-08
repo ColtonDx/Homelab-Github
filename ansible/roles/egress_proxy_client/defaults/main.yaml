@@ -9,3 +9,5 @@ egress_proxy_client_no_proxy: [localhost, 127.0.0.1, "::1", 10.0.0.0/8, 172.16.0
 egress_proxy_client_services: []
 # Restart Docker when its proxy setting changes, so image pulls use it; running containers restart too unless live-restore is on
 egress_proxy_client_restart_docker: true
+# Services never restarted by this role, e.g. the runner whose job is applying it; the setting takes effect at their next restart
+egress_proxy_client_no_restart: []
