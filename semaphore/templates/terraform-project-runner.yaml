@@ -25,6 +25,8 @@ survey_vars:
         value: terraform/proxmox/vault
       - name: Vault cluster VMs
         value: terraform/proxmox/vault-cluster
+      - name: Outbound proxy VM
+        value: terraform/proxmox/egress-proxy
       - name: Talos cluster
         value: terraform/proxmox/talos
       - name: Malcolm VM
