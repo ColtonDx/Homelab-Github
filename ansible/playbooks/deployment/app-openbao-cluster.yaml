@@ -3,7 +3,6 @@
 # Members unseal themselves with a static seal key at openbao_seal_key_path; the first run generates one key on the first member and copies
 # it to the others, and a later run never replaces it. Losing every copy of the key loses the data, so keep copies off the members too
 # Inventory per member: vault_domain (its own name, which its certificate is issued for); optional vault_port (default 8200), vault_cluster_port (default 8201)
-# openbao_replace_vault=true removes a HashiCorp Vault install and its data from the members first, to move a cluster to OpenBao; unset it afterwards
 # Never initialises OpenBao: run bao operator init on one member and keep the recovery keys yourself
 - name: Install the OpenBao cluster
   hosts: vault_cluster
@@ -74,30 +73,12 @@
         fail_msg: "Every vault_cluster host needs vault_domain set in the inventory."
 
   tasks:
-    # Vault and OpenBao both want port 8200, and Vault's Raft data can't be read by OpenBao, so the old install goes entirely
-    - name: Remove HashiCorp Vault
-      when: openbao_replace_vault | default(false) | bool
-      block:
-        # The unit may be missing on a member that never had Vault
-        - name: Stop Vault
-          ansible.builtin.systemd:
-            name: vault
-            state: stopped
-            enabled: false
-          failed_when: false
-
-        - name: Remove the Vault package
-          ansible.builtin.apt:
-            name: vault
-            state: absent
-            purge: true
-
-        # Its data, config, certificate copy and CLI profile
-        - name: Remove Vault's files
-          ansible.builtin.file:
-            path: "{{ item }}"
-            state: absent
-          loop: [/opt/vault, /etc/vault.d, /etc/profile.d/vault.sh]
+    # OpenBao comes from its GitHub release, so a HashiCorp apt source left from an earlier Vault install only adds an outside download
+    - name: Remove HashiCorp's apt repository
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: [/etc/apt/sources.list.d/hashicorp.list, /etc/apt/keyrings/hashicorp.asc]
 
     # Kept in /var/cache so a re-run downloads nothing when the version is unchanged
     - name: Download the OpenBao package
