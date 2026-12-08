@@ -29,6 +29,12 @@ variable "storage_pool" {
   description = "Storage for the OS and cloud-init disks"
 }
 
+variable "cloudinit_storage" {
+  type        = string
+  description = "Storage for the cloud-init disk when it differs from storage_pool (e.g. node-local storage)"
+  default     = null
+}
+
 variable "ip_address" {
   type        = string
   description = "Static IPv4 address, without the prefix"
