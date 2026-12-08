@@ -14,6 +14,10 @@ listen_address = "{{ gitlab_runner_metrics_address }}"
 {% if gitlab_runner_tls_ca_file | length > 0 %}
   tls-ca-file = "{{ gitlab_runner_tls_ca_file }}"
 {% endif %}
+{% if gitlab_runner_environment | length > 0 %}
+  # Set in every job's containers
+  environment = {{ gitlab_runner_environment | to_json }}
+{% endif %}
   executor = "docker"
   [runners.docker]
     image = "{{ gitlab_runner_default_image }}"

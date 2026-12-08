@@ -1,0 +1,101 @@
+---
+- name: Require the proxy URL
+  ansible.builtin.assert:
+    that: not egress_proxy_client_enabled | bool or egress_proxy_client_url | length > 0
+    fail_msg: Set egress_proxy_client_url (e.g. http://proxy.example.com:3128), or egress_proxy_client_enabled false to remove the settings.
+    quiet: true
+
+- name: Check whether Docker is installed
+  ansible.builtin.stat:
+    path: /usr/bin/dockerd
+  register: egress_proxy_client_docker
+
+# apt ignores the environment when run from timers and Ansible, so it gets its own setting
+- name: Point apt at the proxy
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/80egress-proxy
+    content: |
+      // {{ ansible_managed }}
+      Acquire::http::Proxy "{{ egress_proxy_client_url }}";
+      Acquire::https::Proxy "{{ egress_proxy_client_url }}";
+    owner: root
+    group: root
+    mode: "0644"
+  when: egress_proxy_client_enabled | bool
+
+# Login shells and anything started from them (curl, git, pip by hand)
+- name: Point login shells at the proxy
+  ansible.builtin.blockinfile:
+    path: /etc/environment
+    marker: "# {mark} egress proxy (managed by Ansible)"
+    block: |
+      {% for name in ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'] %}
+      {{ name }}={{ egress_proxy_client_url }}
+      {% endfor %}
+      NO_PROXY={{ egress_proxy_client_no_proxy | join(',') }}
+      no_proxy={{ egress_proxy_client_no_proxy | join(',') }}
+    state: "{{ 'present' if egress_proxy_client_enabled | bool else 'absent' }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+
+# Services get it through a systemd drop-in; Docker's is what image pulls use
+- name: Work out which services get the proxy
+  ansible.builtin.set_fact:
+    egress_proxy_client_units: "{{ egress_proxy_client_services + (['docker'] if egress_proxy_client_docker.stat.exists else []) }}"
+
+- name: Create the services' drop-in folders
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ egress_proxy_client_units }}"
+  when: egress_proxy_client_enabled | bool
+
+- name: Give the services the proxy
+  ansible.builtin.template:
+    src: service-proxy.conf.j2
+    dest: "/etc/systemd/system/{{ item }}.service.d/egress-proxy.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ egress_proxy_client_units }}"
+  register: egress_proxy_client_dropins
+  when: egress_proxy_client_enabled | bool
+
+- name: Remove apt's proxy setting
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/80egress-proxy
+    state: absent
+  when: not egress_proxy_client_enabled | bool
+
+- name: Remove the services' proxy setting
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d/egress-proxy.conf"
+    state: absent
+  loop: "{{ egress_proxy_client_services + ['docker'] }}"
+  register: egress_proxy_client_removed
+  when: not egress_proxy_client_enabled | bool
+
+# A service restarts only when its own setting changed, and Docker only when allowed, since that restarts its containers too
+- name: Work out which services to restart
+  ansible.builtin.set_fact:
+    egress_proxy_client_restart: >-
+      {{ ((egress_proxy_client_dropins.results | default([])) + (egress_proxy_client_removed.results | default([])))
+         | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='item') | list
+         | intersect(egress_proxy_client_units)
+         | reject('equalto', '' if egress_proxy_client_restart_docker | bool else 'docker') | list }}
+
+- name: Reload systemd after a drop-in change
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: egress_proxy_client_restart | length > 0 or egress_proxy_client_removed is changed or egress_proxy_client_dropins is changed
+
+- name: Restart the services whose proxy setting changed
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ egress_proxy_client_restart }}"

@@ -18,3 +18,5 @@ gitlab_runner_tls_ca_file: ""
 gitlab_runner_metrics_address: ":9252"
 # Images, containers and build cache older than this are pruned daily, so job leftovers do not fill the disk
 gitlab_runner_prune_after: "72h"
+# Environment variables for every CI job, as "NAME=value" strings (e.g. the outbound proxy settings); empty adds none
+gitlab_runner_environment: []
