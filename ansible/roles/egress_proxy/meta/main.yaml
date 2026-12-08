@@ -1,0 +1,12 @@
+---
+# Role metadata, for ansible-lint and Galaxy-style tooling
+galaxy_info:
+  role_name: egress_proxy
+  author: homelab
+  description: Runs Squid as an outbound proxy that limits each client host to its own list of destinations
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies: []

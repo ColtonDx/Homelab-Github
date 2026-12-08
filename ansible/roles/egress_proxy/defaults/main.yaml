@@ -1,0 +1,15 @@
+---
+# log: every listed client may go anywhere, and a request outside its policy is logged with policy=-, to learn what each host needs
+# enforce: a request outside the client's policy is refused. Hosts not listed as clients are always refused
+egress_proxy_mode: log
+# The port clients send their HTTP and HTTPS requests to
+egress_proxy_port: 3128
+# Named lists of destination names a policy allows; a leading dot also matches every subdomain (".githubusercontent.com")
+egress_proxy_policies: {}
+# Inventory hosts that use the proxy; each sets egress_proxy_allow (policy names) and optionally egress_proxy_allow_domains (extra names),
+# and its ansible_host must be an IPv4 address, since the proxy matches clients by source address
+egress_proxy_client_hosts: "{{ groups['egress_proxy_clients'] | default([]) }}"
+# Ports a client may open an HTTPS tunnel (CONNECT) to
+egress_proxy_connect_ports: [443]
+# Ports plain HTTP requests may go to, for package mirrors that still use HTTP
+egress_proxy_http_ports: [80]
