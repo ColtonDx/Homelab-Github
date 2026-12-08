@@ -84,9 +84,9 @@ resource "proxmox_vm_qemu" "frigate" {
 
   disks {
     ide {
-      ide3 {
+      ide2 {
         cloudinit {
-          storage = var.storage_pool
+          storage = coalesce(var.cloudinit_storage, var.storage_pool)
         }
       }
     }
