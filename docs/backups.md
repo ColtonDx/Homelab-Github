@@ -7,7 +7,7 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 | GitLab data and configuration | Backup \| Gitlab (`ansible/playbooks/backups/gitlab-backup.yaml`) | `<backup_push_root>/Gitlab` | age |
 | Vault data, configuration and TLS files | Backup \| Vault (`ansible/playbooks/backups/vault-backup.yaml`) | `<backup_push_root>/Hashicorp` | age |
 | OPNsense configuration | Backup \| OPNsense (`ansible/playbooks/backups/opnsense-backup.yaml`) | `<backup_push_root>/Opnsense` | age |
-| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`) | `plex_backup_dest` on the Plex host | age |
+| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner | `<backup_push_root>/Plex` | age |
 | Docker volumes | DVBMv3, for every container with a `Backup` label ([docker/dvbm.md](docker/dvbm.md)) | DVBMv3's own storage | DVBMv3 |
 | Proxmox VMs | vzdump jobs set by `ansible/playbooks/proxmox/tasks/backup.yaml` (inventory `proxmox_backup`) | The `proxmox_backup` storage | No |
 

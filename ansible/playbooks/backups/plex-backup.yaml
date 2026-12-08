@@ -1,9 +1,20 @@
 ---
-# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives and encrypts the copy and pushes it
-# to the backup server (tasks/push_backup.yaml, folder Plex)
+# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives and encrypts the copy. The runner pulls
+# the encrypted archive and pushes it to the backup server itself (tasks/push_backup.yaml, folder Plex), so Plex never connects to it
 # Extra vars: target_hosts (default plex)
 # Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
+# A private folder on the runner holds the encrypted archives between the pull and the push
+- name: Prepare the runner's relay folder
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create the relay folder
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: plex_backup_relay_
+      register: plex_relay
+
 - name: Back up Plex Media Server
   hosts: "{{ target_hosts | default('plex') }}"
   become: true
@@ -37,7 +48,7 @@
         fail_msg: Set backup_age_recipients (age public keys) in the inventory; Plex backups are always encrypted.
         quiet: true
 
-    # age encrypts to public keys, so this host can write backups but never read them back; rsync copies them to the backup server
+    # age encrypts to public keys, so this host can write backups but never read them back; the runner pulls them with rsync
     - name: Install age and rsync
       ansible.builtin.package:
         name: [age, rsync]
@@ -51,7 +62,7 @@
       register: item_stats
 
     # Plex is only stopped inside this block, so the rescue and cleanup below always run around it
-    - name: Copy Plex data, archive it and push it to the backup server
+    - name: Copy Plex data, archive it and hand it to the runner
       block:
         # Plex must be stopped so its databases are copied in a consistent state
         - name: Stop Plex Media Server
@@ -96,12 +107,14 @@
             argv: "{{ ['age'] + (['-r'] | product(backup_age_recipients) | flatten) + ['-o', temp_encrypted, temp_archive] }}"
           changed_when: true
 
-        # Over SSH with a key that can only add files to the Plex folder; the server's snapshots keep the history
-        - name: Copy the backup to the backup server
-          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
-          vars:
-            backup_push_folder: Plex
-            backup_push_files: ["{{ temp_encrypted }}"]
+        # The runner pulls the ciphertext over the same SSH connection Ansible uses; rsync rather than fetch, since archives can be large
+        - name: Pull the encrypted archive to the runner
+          ansible.posix.synchronize:
+            mode: pull
+            src: "{{ temp_encrypted }}"
+            dest: "{{ hostvars['localhost'].plex_relay.path }}/"
+            archive: false
+            times: true
 
       rescue:
         # Never leave Plex down because a step after stopping it failed
@@ -125,3 +138,21 @@
             - "{{ temp_dir }}"
             - "{{ temp_archive }}"
             - "{{ temp_encrypted }}"
+
+# Pushes from the runner with its own write-only key; the relay folder is removed whether the push works or not
+- name: Push the Plex backup to the backup server
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Push the relayed archives and clear the relay folder
+      block:
+        - name: Copy the backup to the backup server
+          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
+          vars:
+            backup_push_folder: Plex
+            backup_push_files: "{{ query('ansible.builtin.fileglob', plex_relay.path ~ '/*.age') }}"
+      always:
+        - name: Remove the relay folder
+          ansible.builtin.file:
+            path: "{{ plex_relay.path }}"
+            state: absent
