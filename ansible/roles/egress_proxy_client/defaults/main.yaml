@@ -1,0 +1,11 @@
+---
+# false removes every proxy setting this role wrote, sending the host straight out again
+egress_proxy_client_enabled: true
+# The outbound proxy's URL, e.g. http://proxy.example.com:3128; required while enabled
+egress_proxy_client_url: ""
+# Names and networks reached directly, never through the proxy: this host, and private ranges for the lab's own services
+egress_proxy_client_no_proxy: [localhost, 127.0.0.1, "::1", 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+# systemd services that get the proxy in their environment, restarted when it changes (Docker is handled on its own when installed)
+egress_proxy_client_services: []
+# Restart Docker when its proxy setting changes, so image pulls use it; running containers restart too unless live-restore is on
+egress_proxy_client_restart_docker: true
