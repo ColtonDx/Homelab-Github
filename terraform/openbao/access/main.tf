@@ -1,6 +1,6 @@
-# Vault access in code: one policy and one AppRole per automation tier, each reading only its own KV paths, plus an admin policy
+# OpenBao access in code (the hashicorp/vault provider speaks its API): one policy and one AppRole per automation tier, each reading only its own KV paths, plus an admin policy
 # Normally run through ansible/playbooks/terraform/build-project.yaml, which fills the variables from the inventory as sources.yaml describes
-# The token comes from var.vault_token (Vault path vault-access in a build-project run), else VAULT_TOKEN; it needs rights to write policies and AppRoles
+# The token comes from var.vault_token (Vault path openbao in a build-project run), else VAULT_TOKEN; it needs rights to write policies and AppRoles
 # A direct run also needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL_S3 for Garage, and site values in terraform.tfvars
 # No secret IDs are created here, so the state holds no credentials; each runner is enrolled separately
 
@@ -10,7 +10,7 @@ terraform {
   # Garage stores the state; its endpoint and credentials come from the AWS_* environment variables
   backend "s3" {
     bucket                      = "terraform"
-    key                         = "vault-access.tfstate"
+    key                         = "openbao-access.tfstate"
     region                      = "garage"
     skip_requesting_account_id  = true
     skip_credentials_validation = true
