@@ -289,12 +289,6 @@
           enableUser: false # optional, defaults to false
           showEpisodeNumber: true # optional, defaults to false
           expandOneStreamToTwoRows: false # optional, defaults to true
-    - ROMM:
-        href: https://romm.{{ domain }}
-        icon: {{ icons_url }}/romm.png
-        server: my-unraid
-        container: romm
-        description: Retro Game Manager
     - Navidrome:
         href: https://media.{{ domain }}/music
         icon: {{ icons_url }}/navidrome.png
@@ -319,18 +313,6 @@
         server: my-unraid
         container: kavita
         description: eBooks
-    - Berserk:
-        href: https://berserk.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-sword.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://berserk.{{ docker_domain }}
-        description: BerserkTCG
-    - Gametable:
-        href: https://magic.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-cards-playing.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://magic.{{ docker_domain }}
-        description: GameTable
     - TvSync:
         href: https://tvsync.{{ domain }}
         icon: {{ icons_url }}/mdi-television-play.svg
@@ -343,3 +325,23 @@
         # Not a Docker container Homepage can see, so the status dot checks the link
         siteMonitor: https://plexbuster.{{ docker_domain }}
         description: Plexbuster
+
+- Games:
+    - Gametable:
+        href: https://magic.{{ docker_domain }}
+        icon: {{ icons_url }}/mdi-cards-playing.svg
+        # Not a Docker container Homepage can see, so the status dot checks the link
+        siteMonitor: https://magic.{{ docker_domain }}
+        description: GameTable
+    - Berserk:
+        href: https://berserk.{{ docker_domain }}
+        icon: {{ icons_url }}/mdi-sword.svg
+        # Not a Docker container Homepage can see, so the status dot checks the link
+        siteMonitor: https://berserk.{{ docker_domain }}
+        description: BerserkTCG
+    - ROMM:
+        href: https://romm.{{ domain }}
+        icon: {{ icons_url }}/romm.png
+        server: my-unraid
+        container: romm
+        description: Retro Game Manager
