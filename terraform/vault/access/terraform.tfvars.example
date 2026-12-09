@@ -1,4 +1,5 @@
 # Example values for a direct run; through Semaphore these come from the inventory's vault_access dict
+vault_address = "https://vault.example.com:8200"
 roles = {
   apps = {
     read  = ["apps/*", "infra/portainer"]

@@ -27,7 +27,10 @@ terraform {
   }
 }
 
-provider "vault" {}
+# The address is set in code, not taken from the environment, so a token for another Vault can never apply here
+provider "vault" {
+  address = var.vault_address
+}
 
 locals {
   # Each tier's policy: read its KV documents, use its other Vault endpoints, and replace its own secret ID (the runner's weekly rotation)
