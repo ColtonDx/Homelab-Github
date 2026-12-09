@@ -24,6 +24,11 @@
             icon: {{ icons_url }}/sh-hashicorp-vault.png
             description: Secrets Management
             siteMonitor: {{ host_url('hashicorp-vault') }}
+        - OpenBao:
+            href: {{ host_url('vault-1') }}
+            icon: {{ icons_url }}/mdi-shield-lock.svg
+            # No status dot: Homepage's host is outside the cluster's firewall; Uptime Kuma checks it instead
+            description: Secrets Management (cluster)
         - Nginx Proxy Manager:
             href: https://nginx.{{ docker_domain }}
             icon: {{ icons_url }}/nginx-proxy-manager.svg
