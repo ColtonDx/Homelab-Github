@@ -270,78 +270,79 @@
             container: powderroom
             description: Shared Reloading Ledger
 
-- Media:
-    - S.P.O.G.:
-        href: https://web.{{ domain }}
-        icon: {{ icons_url }}/organizr.png
-        server: my-unraid
-        container: organizrv2
-        description: Single Pane of Glass - Media Management
-    - Plex:
-        href: https://app.plex.tv/desktop/#!/
-        icon: {{ icons_url }}/sh-plex.png
-        description: Media Server
-        siteMonitor: {{ host_url('plex') }}
-        widget:
-          type: tautulli
-          url: https://web.{{ domain }}/tautulli
-          key: "{{ '{{HOMEPAGE_VAR_TAUTULLI_TOKEN}}' }}"
-          enableUser: false # optional, defaults to false
-          showEpisodeNumber: true # optional, defaults to false
-          expandOneStreamToTwoRows: false # optional, defaults to true
-    - Navidrome:
-        href: https://media.{{ domain }}/music
-        icon: {{ icons_url }}/navidrome.png
-        server: my-unraid
-        container: navidrome
-        description: Music
-    - Komga:
-        href: https://media.{{ domain }}/textbooks
-        icon: {{ icons_url }}/komga.png
-        server: my-unraid
-        container: komga
-        description: Comics
-    - Audiobookshelf:
-        href: https://media.{{ domain }}
-        icon: {{ icons_url }}/audiobookshelf.png
-        server: my-unraid
-        container: audiobookshelf
-        description: Audiobooks
-    - Kavita:
-        href: https://media.{{ domain }}/books
-        icon: {{ icons_url }}/kavita.png
-        server: my-unraid
-        container: kavita
-        description: eBooks
-    - TvSync:
-        href: https://tvsync.{{ domain }}
-        icon: {{ icons_url }}/mdi-television-play.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://tvsync.{{ domain }}
-        description: TV sync
-    - Plexbuster:
-        href: https://plexbuster.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-ghost.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://plexbuster.{{ docker_domain }}
-        description: Plexbuster
-
-- Games:
-    - Gametable:
-        href: https://magic.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-cards-playing.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://magic.{{ docker_domain }}
-        description: GameTable
-    - Berserk:
-        href: https://berserk.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-sword.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://berserk.{{ docker_domain }}
-        description: BerserkTCG
-    - ROMM:
-        href: https://romm.{{ domain }}
-        icon: {{ icons_url }}/romm.png
-        server: my-unraid
-        container: romm
-        description: Retro Game Manager
+# Media and Games stack in the fourth column
+- Column 4:
+    - Media:
+        - S.P.O.G.:
+            href: https://web.{{ domain }}
+            icon: {{ icons_url }}/organizr.png
+            server: my-unraid
+            container: organizrv2
+            description: Single Pane of Glass - Media Management
+        - Plex:
+            href: https://app.plex.tv/desktop/#!/
+            icon: {{ icons_url }}/sh-plex.png
+            description: Media Server
+            siteMonitor: {{ host_url('plex') }}
+            widget:
+              type: tautulli
+              url: https://web.{{ domain }}/tautulli
+              key: "{{ '{{HOMEPAGE_VAR_TAUTULLI_TOKEN}}' }}"
+              enableUser: false # optional, defaults to false
+              showEpisodeNumber: true # optional, defaults to false
+              expandOneStreamToTwoRows: false # optional, defaults to true
+        - Navidrome:
+            href: https://media.{{ domain }}/music
+            icon: {{ icons_url }}/navidrome.png
+            server: my-unraid
+            container: navidrome
+            description: Music
+        - Komga:
+            href: https://media.{{ domain }}/textbooks
+            icon: {{ icons_url }}/komga.png
+            server: my-unraid
+            container: komga
+            description: Comics
+        - Audiobookshelf:
+            href: https://media.{{ domain }}
+            icon: {{ icons_url }}/audiobookshelf.png
+            server: my-unraid
+            container: audiobookshelf
+            description: Audiobooks
+        - Kavita:
+            href: https://media.{{ domain }}/books
+            icon: {{ icons_url }}/kavita.png
+            server: my-unraid
+            container: kavita
+            description: eBooks
+        - TvSync:
+            href: https://tvsync.{{ domain }}
+            icon: {{ icons_url }}/mdi-television-play.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://tvsync.{{ domain }}
+            description: TV sync
+        - Plexbuster:
+            href: https://plexbuster.{{ docker_domain }}
+            icon: {{ icons_url }}/mdi-ghost.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://plexbuster.{{ docker_domain }}
+            description: Plexbuster
+    - Games:
+        - Gametable:
+            href: https://magic.{{ docker_domain }}
+            icon: {{ icons_url }}/mdi-cards-playing.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://magic.{{ docker_domain }}
+            description: GameTable
+        - Berserk:
+            href: https://berserk.{{ docker_domain }}
+            icon: {{ icons_url }}/mdi-sword.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://berserk.{{ docker_domain }}
+            description: BerserkTCG
+        - ROMM:
+            href: https://romm.{{ domain }}
+            icon: {{ icons_url }}/romm.png
+            server: my-unraid
+            container: romm
+            description: Retro Game Manager
