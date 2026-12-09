@@ -1,0 +1,20 @@
+---
+# Installs the OpenBao agents on the runners (role openbao_agent): one per AppRole tier, so jobs get tokens without Semaphore holding any
+# Inventory: openbao_agent_tiers (tier name to local port) on each runner; the address is vault_access.vault_address
+# After the first run, enrol each tier on the runner as root: openbao-agent-enrol <tier>
+- name: Install the OpenBao agents
+  hosts: "{{ target_hosts | default('semaphore-runner') }}"
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    # The role masks the OpenBao server unit, which would stop a cluster member
+    - name: Refuse to run on an OpenBao server
+      ansible.builtin.assert:
+        that: inventory_hostname not in groups['vault_cluster'] | default([])
+        fail_msg: "{{ inventory_hostname }} is an OpenBao server; the agent role is for runners only."
+        quiet: true
+
+  roles:
+    - role: ../../roles/openbao_agent  # noqa: role-name[path]
+      openbao_agent_address: "{{ vault_access.vault_address | default('') }}"

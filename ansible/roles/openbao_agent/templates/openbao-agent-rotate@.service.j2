@@ -1,0 +1,17 @@
+# Managed by Ansible (role openbao_agent): swaps the %i tier's secret ID for a new one through its own agent, then destroys the old one
+[Unit]
+Description=Rotate the OpenBao secret ID of the %i tier
+ConditionPathExists={{ openbao_agent_config_dir }}/%i/secret_id
+Requires=openbao-agent@%i.service
+After=openbao-agent@%i.service
+
+[Service]
+Type=oneshot
+User={{ openbao_agent_user }}
+Group={{ openbao_agent_user }}
+ExecStart=/usr/local/libexec/openbao-agent-rotate %i
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ openbao_agent_config_dir }}/%i
