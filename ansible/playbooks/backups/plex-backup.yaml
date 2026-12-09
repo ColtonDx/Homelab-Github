@@ -1,10 +1,11 @@
 ---
-# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives and encrypts the copy. The runner pulls
-# the encrypted archive and pushes it to the backup server itself (tasks/push_backup.yaml, folder Plex), so Plex never connects to it
+# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives, encrypts and splits the copy into parts.
+# The runner pulls one part at a time and pushes it to the backup server itself (tasks/push_backup.yaml, folder Plex), so Plex never connects to it
+# Inventory: plex_backup_part_size (default 1G, a split size) sets the most the runner holds at once
 # Extra vars: target_hosts (default plex)
 # Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
-# Inventory: backup_relay_dir puts the runner's relay folder on a disk big enough for the archive (default: the system temp folder)
+# Inventory: backup_relay_dir moves the runner's relay folder (default: the system temp folder)
 # A private folder on the runner holds the encrypted archives between the pull and the push
 - name: Prepare the runner's relay folder
   hosts: localhost
@@ -30,6 +31,8 @@
     temp_dir: "/tmp/plex_backup_{{ stamp }}"
     temp_archive: "/tmp/plex_backup_{{ stamp }}.tar.gz"
     temp_encrypted: "/tmp/plex_backup_{{ stamp }}.tar.gz.age"
+    # Parts sort in order, so a restore joins them with cat
+    temp_part_prefix: "{{ temp_encrypted }}.part-"
     # Items under the data directory worth keeping; any a given Plex version lacks are skipped
     include_items:
       - Codecs
@@ -109,14 +112,36 @@
             argv: "{{ ['age'] + (['-r'] | product(backup_age_recipients) | flatten) + ['-o', temp_encrypted, temp_archive] }}"
           changed_when: true
 
-        # The runner pulls the ciphertext over the same SSH connection Ansible uses; rsync rather than fetch, since archives can be large
-        - name: Pull the encrypted archive to the runner
-          ansible.posix.synchronize:
-            mode: pull
-            src: "{{ temp_encrypted }}"
-            dest: "{{ hostvars['localhost'].plex_relay.path }}/"
-            archive: false
-            times: true
+        # The plain archive is no longer needed once encrypted, so Plex's disk holds at most two copies at a time
+        - name: Remove the unencrypted archive
+          ansible.builtin.file:
+            path: "{{ temp_archive }}"
+            state: absent
+
+        # Fixed-size parts, so the runner never needs room for the whole archive
+        - name: Split the encrypted archive into parts
+          ansible.builtin.command:
+            argv: [split, -b, "{{ plex_backup_part_size | default('1G') }}", -d, -a, "4", "{{ temp_encrypted }}", "{{ temp_part_prefix }}"]
+          changed_when: true
+
+        - name: Remove the whole encrypted archive
+          ansible.builtin.file:
+            path: "{{ temp_encrypted }}"
+            state: absent
+
+        - name: List the parts
+          ansible.builtin.find:
+            paths: /tmp
+            patterns: "{{ temp_part_prefix | basename }}*"
+          register: plex_parts
+
+        - name: Relay each part through the runner
+          ansible.builtin.include_tasks: tasks/plex_relay_part.yaml
+          loop: "{{ plex_parts.files | map(attribute='path') | sort }}"
+          loop_control:
+            loop_var: part
+          vars:
+            relay_dir: "{{ hostvars['localhost'].plex_relay.path }}"
 
       rescue:
         # Never leave Plex down because a step after stopping it failed
@@ -131,24 +156,26 @@
             plex_backup_error: "Plex backup failed at '{{ ansible_failed_task.name }}'; Plex was restarted and temporary files removed."
 
       always:
-        # Remove the temporary copy and archive whether the backup worked or not
+        # Remove the temporary copy, archive and any parts left by a failure, whether the backup worked or not
+        - name: Find leftover parts
+          ansible.builtin.find:
+            paths: /tmp
+            patterns: "{{ temp_part_prefix | basename }}*"
+          register: plex_leftover_parts
+
         - name: Clean up temporary files
           ansible.builtin.file:
             path: "{{ item }}"
             state: absent
-          loop:
-            - "{{ temp_dir }}"
-            - "{{ temp_archive }}"
-            - "{{ temp_encrypted }}"
+          loop: "{{ [temp_dir, temp_archive, temp_encrypted] + plex_leftover_parts.files | map(attribute='path') | list }}"
 
-# Pushes from the runner with its own write-only key; the relay folder is removed whether the push works or not
-- name: Push the Plex backup to the backup server
+# Reports a failure on the Plex side and clears the runner's relay folder either way
+- name: Finish on the runner
   hosts: localhost
   gather_facts: false
   tasks:
-    - name: Push the relayed archives and clear the relay folder
+    - name: Report the result and clear the relay folder
       block:
-        # Reports a failure on the Plex host now that cleanup is guaranteed
         - name: Fail the run if the Plex side failed
           ansible.builtin.fail:
             msg: "{{ plex_errors | join('; ') }}"
@@ -156,18 +183,12 @@
             plex_errors: "{{ query('ansible.builtin.inventory_hostnames', target_hosts | default('plex')) | map('extract', hostvars) | selectattr('plex_backup_error', 'defined') | map(attribute='plex_backup_error') | list }}"
           when: plex_errors | length > 0
 
-        # Catches a Plex host that never got as far as the pull, e.g. unreachable
-        - name: Require a relayed archive
+        # Catches a Plex host that never got as far as the relay, e.g. unreachable
+        - name: Require that the Plex host finished
           ansible.builtin.assert:
-            that: query('ansible.builtin.fileglob', plex_relay.path ~ '/*.age') | length > 0
-            fail_msg: No encrypted archive reached the runner, so nothing was pushed
+            that: query('ansible.builtin.inventory_hostnames', target_hosts | default('plex')) | map('extract', hostvars) | selectattr('plex_parts', 'defined') | list | length > 0
+            fail_msg: The Plex host never reached the relay, so nothing was pushed
             quiet: true
-
-        - name: Copy the backup to the backup server
-          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
-          vars:
-            backup_push_folder: Plex
-            backup_push_files: "{{ query('ansible.builtin.fileglob', plex_relay.path ~ '/*.age') }}"
       always:
         - name: Remove the relay folder
           ansible.builtin.file:
