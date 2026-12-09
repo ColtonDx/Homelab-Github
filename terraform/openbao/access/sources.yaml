@@ -2,11 +2,11 @@
 # Tells ansible/playbooks/terraform/build-project.yaml where this project's inputs come from; locations only, never values
 
 # State file in Garage; tf_backend=local replaces it with local state for a bootstrap run
-state_key: vault-access.tfstate
+state_key: openbao-access.tfstate
 
 # The inventory dict that supplies the variables (kv_mount, roles and the rest)
 inventory: vault_access
 
 # The token for the managed Vault, read from the runner's Vault, since the two can differ; passed as TF_VAR_vault_token and never logged
 vault:
-  - { path: vault-access, field: VAULT_TOKEN, var: vault_token }
+  - { path: openbao, field: VAULT_TOKEN, var: vault_token }
