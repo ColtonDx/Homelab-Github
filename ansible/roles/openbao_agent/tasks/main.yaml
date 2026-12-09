@@ -1,0 +1,126 @@
+---
+# Runs one OpenBao agent per tier on a runner: each logs in with its tier's AppRole, keeps the token in memory and serves jobs on 127.0.0.1
+# Jobs point VAULT_ADDR at http://127.0.0.1:<tier port> with any VAULT_TOKEN; enrolment (the secret IDs) is a manual step, see openbao-agent-enrol
+
+- name: Check the agent settings
+  ansible.builtin.assert:
+    that:
+      - openbao_agent_address | length > 0
+      - openbao_agent_tiers | length > 0
+    fail_msg: Set openbao_agent_address and openbao_agent_tiers (tier name to local port).
+    quiet: true
+
+# Kept in /var/cache so a re-run downloads nothing when the version is unchanged
+- name: Download the OpenBao package
+  ansible.builtin.get_url:
+    url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_agent_version }}/openbao_{{ openbao_agent_version }}_linux_amd64.deb"
+    dest: "/var/cache/openbao_{{ openbao_agent_version }}_linux_amd64.deb"
+    checksum: "sha256:{{ openbao_agent_deb_sha256 }}"
+    mode: "0644"
+
+# The package brings the bao binary the agents run; jq reads its JSON in the helper scripts
+- name: Install OpenBao
+  ansible.builtin.apt:
+    deb: "/var/cache/openbao_{{ openbao_agent_version }}_linux_amd64.deb"
+  notify: Restart enrolled agents
+
+- name: Install jq
+  ansible.builtin.apt:
+    name: jq
+    state: present
+
+# The package also ships the server's unit; a runner never runs an OpenBao server
+- name: Keep the OpenBao server off
+  ansible.builtin.systemd_service:
+    name: openbao.service
+    state: stopped
+    enabled: false
+    masked: true
+
+- name: Create the agent account
+  ansible.builtin.user:
+    name: "{{ openbao_agent_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ openbao_agent_config_dir }}"
+    create_home: false
+
+- name: Create the config folder
+  ansible.builtin.file:
+    path: "{{ openbao_agent_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ openbao_agent_user }}"
+    mode: "0750"
+
+# Only the agent account (and root) can read a tier's role and secret IDs
+- name: Create a folder per tier
+  ansible.builtin.file:
+    path: "{{ openbao_agent_config_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ openbao_agent_user }}"
+    group: "{{ openbao_agent_user }}"
+    mode: "0700"
+  loop: "{{ openbao_agent_tiers.keys() | sort }}"
+
+- name: Write each tier's agent config
+  ansible.builtin.template:
+    src: agent.hcl.j2
+    dest: "{{ openbao_agent_config_dir }}/{{ item.key }}/agent.hcl"
+    owner: root
+    group: "{{ openbao_agent_user }}"
+    mode: "0640"
+  loop: "{{ openbao_agent_tiers | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    openbao_agent_tier: "{{ item.key }}"
+    openbao_agent_port: "{{ item.value }}"
+  notify: Restart enrolled agents
+
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [openbao-agent@.service, openbao-agent-rotate@.service, openbao-agent-rotate@.timer]
+  notify: Restart enrolled agents
+
+- name: Install the rotation script
+  ansible.builtin.template:
+    src: openbao-agent-rotate.j2
+    dest: /usr/local/libexec/openbao-agent-rotate
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the enrolment script
+  ansible.builtin.template:
+    src: openbao-agent-enrol.j2
+    dest: /usr/local/sbin/openbao-agent-enrol
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Find the enrolled tiers
+  ansible.builtin.stat:
+    path: "{{ openbao_agent_config_dir }}/{{ item }}/secret_id"
+  loop: "{{ openbao_agent_tiers.keys() | sort }}"
+  register: openbao_agent_secret_ids
+
+- name: Note the enrolled tiers
+  ansible.builtin.set_fact:
+    openbao_agent_enrolled: "{{ openbao_agent_secret_ids.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+
+# A tier not yet enrolled is left off; openbao-agent-enrol starts it
+- name: Start the enrolled agents and their rotation timers
+  ansible.builtin.systemd_service:
+    name: "{{ item.0 }}@{{ item.1 }}.{{ 'timer' if 'rotate' in item.0 else 'service' }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: "{{ ['openbao-agent', 'openbao-agent-rotate'] | product(openbao_agent_enrolled) | list }}"
+  loop_control:
+    label: "{{ item.0 }}@{{ item.1 }}"

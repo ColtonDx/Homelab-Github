@@ -1,0 +1,27 @@
+# Managed by Ansible (role openbao_agent): the {{ openbao_agent_tier }} tier's agent
+# Logs in with the tier's AppRole and keeps the token in memory only; jobs reach OpenBao through the local listener, which adds the token
+
+vault {
+  address = "{{ openbao_agent_address }}"
+}
+
+auto_auth {
+  method "approle" {
+    mount_path = "auth/{{ openbao_agent_approle_mount }}"
+    config = {
+      role_id_file_path                   = "{{ openbao_agent_config_dir }}/{{ openbao_agent_tier }}/role_id"
+      secret_id_file_path                 = "{{ openbao_agent_config_dir }}/{{ openbao_agent_tier }}/secret_id"
+      remove_secret_id_file_after_reading = false
+    }
+  }
+}
+
+# Local only: any token a job sends is replaced with the agent's own
+listener "tcp" {
+  address     = "127.0.0.1:{{ openbao_agent_port }}"
+  tls_disable = true
+}
+
+api_proxy {
+  use_auto_auth_token = "force"
+}

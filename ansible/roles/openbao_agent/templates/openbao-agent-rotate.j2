@@ -1,0 +1,26 @@
+#!/bin/sh
+# Managed by Ansible (role openbao_agent): replaces one tier's secret ID with a new one, asked for through that tier's own agent,
+# then destroys the old one; the agent reads the new file at its next login. Usage: openbao-agent-rotate <tier>
+set -eu
+tier="$1"
+dir="{{ openbao_agent_config_dir }}/$tier"
+case "$tier" in
+{% for tier, port in openbao_agent_tiers | dictsort %}
+  {{ tier }}) port={{ port }} ;;
+{% endfor %}
+  *) echo "Unknown tier: $tier" >&2; exit 2 ;;
+esac
+# The agent swaps this placeholder for its own token
+export BAO_ADDR="http://127.0.0.1:$port" BAO_TOKEN=agent
+umask 077
+out=$(bao write -format=json -f "auth/{{ openbao_agent_approle_mount }}/role/$tier/secret-id")
+new_id=$(printf '%s' "$out" | jq -er .data.secret_id)
+new_accessor=$(printf '%s' "$out" | jq -er .data.secret_id_accessor)
+old_accessor=$(cat "$dir/secret_id_accessor" 2>/dev/null || true)
+# Written beside the old files and renamed, so the agent never reads a half-written secret ID
+printf '%s' "$new_id" > "$dir/secret_id.new" && mv "$dir/secret_id.new" "$dir/secret_id"
+printf '%s' "$new_accessor" > "$dir/secret_id_accessor.new" && mv "$dir/secret_id_accessor.new" "$dir/secret_id_accessor"
+if [ -n "$old_accessor" ]; then
+  bao write "auth/{{ openbao_agent_approle_mount }}/role/$tier/secret-id-accessor/destroy" secret_id_accessor="$old_accessor" >/dev/null
+fi
+echo "Rotated the $tier secret ID"

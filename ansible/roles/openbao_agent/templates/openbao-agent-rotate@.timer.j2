@@ -1,0 +1,11 @@
+# Managed by Ansible (role openbao_agent): runs the %i tier's secret ID rotation on a schedule
+[Unit]
+Description=Rotate the OpenBao secret ID of the %i tier
+
+[Timer]
+OnCalendar={{ openbao_agent_rotate_on_calendar }}
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

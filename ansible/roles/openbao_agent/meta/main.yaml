@@ -1,0 +1,12 @@
+---
+# Role metadata, for ansible-lint and Galaxy-style tooling
+galaxy_info:
+  role_name: openbao_agent
+  author: homelab
+  description: Runs one OpenBao agent per AppRole tier on a runner, so jobs get short-lived tokens without holding any credential
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies: []

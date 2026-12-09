@@ -1,0 +1,8 @@
+---
+# Restarts only the tiers already enrolled; the others start when enrolled
+- name: Restart enrolled agents
+  ansible.builtin.systemd_service:
+    name: "openbao-agent@{{ item }}.service"
+    state: restarted
+    daemon_reload: true
+  loop: "{{ openbao_agent_enrolled | default([]) }}"
