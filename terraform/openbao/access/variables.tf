@@ -28,6 +28,12 @@ variable "approle_mount" {
   default     = "runners"
 }
 
+variable "userpass_mount" {
+  type        = string
+  default     = "userpass"
+  description = "Mount path of the username and password login for people"
+}
+
 variable "name_prefix" {
   type        = string
   description = "Prefix for the policy names, so they stand apart from hand-made ones"
