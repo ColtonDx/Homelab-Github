@@ -10,13 +10,14 @@
     fail_msg: Set openbao_agent_address and openbao_agent_tiers (tier name to local port).
     quiet: true
 
-# Kept in /var/cache so a re-run downloads nothing when the version is unchanged
+# Kept in /var/cache so a re-run downloads nothing when the version is unchanged; fetched in check mode too, so the install can be checked
 - name: Download the OpenBao package
   ansible.builtin.get_url:
     url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_agent_version }}/openbao_{{ openbao_agent_version }}_linux_amd64.deb"
     dest: "/var/cache/openbao_{{ openbao_agent_version }}_linux_amd64.deb"
     checksum: "sha256:{{ openbao_agent_deb_sha256 }}"
     mode: "0644"
+  check_mode: false
 
 # The package brings the bao binary the agents run; jq reads its JSON in the helper scripts
 - name: Install OpenBao
