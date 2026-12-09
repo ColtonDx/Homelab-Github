@@ -1,6 +1,6 @@
 # Vault access in code: one policy and one AppRole per automation tier, each reading only its own KV paths, plus an admin policy
 # Normally run through ansible/playbooks/terraform/build-project.yaml, which fills the variables from the inventory as sources.yaml describes
-# The provider takes VAULT_ADDR and VAULT_TOKEN from the environment; the token needs rights to write policies and AppRoles
+# The token comes from var.vault_token (Vault path vault-access in a build-project run), else VAULT_TOKEN; it needs rights to write policies and AppRoles
 # A direct run also needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL_S3 for Garage, and site values in terraform.tfvars
 # No secret IDs are created here, so the state holds no credentials; each runner is enrolled separately
 
@@ -28,8 +28,10 @@ terraform {
 }
 
 # The address is set in code, not taken from the environment, so a token for another Vault can never apply here
+# The token is separate from the runner's own Vault token, since the managed Vault can be a different one
 provider "vault" {
   address = var.vault_address
+  token   = var.vault_token
 }
 
 locals {
