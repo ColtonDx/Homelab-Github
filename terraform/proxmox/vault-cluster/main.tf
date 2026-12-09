@@ -121,6 +121,15 @@ resource "proxmox_vm_qemu" "vault_node" {
           replicate = false
         }
       }
+      # Holds only the seal key, so the key stays out of Proxmox backups; recovery uses the offline copy
+      scsi1 {
+        disk {
+          size      = var.seal_disk_size
+          storage   = coalesce(each.value.storage_pool, var.storage_pool)
+          replicate = false
+          backup    = false
+        }
+      }
     }
   }
 

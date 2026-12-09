@@ -1,7 +1,11 @@
 ---
 # Installs an OpenBao cluster with integrated (Raft) storage on the vault_cluster hosts; the members find each other through retry_join; safe to re-run
-# Members unseal themselves with a static seal key at openbao_seal_key_path; the first run generates one key on the first member and copies
-# it to the others, and a later run never replaces it. Losing every copy of the key loses the data, so keep copies off the members too
+# Members unseal themselves with a static seal key on their own small seal disk (openbao_seal_disk, mounted at openbao_seal_dir), which Proxmox
+# backups skip; the first run generates one key on the first member and copies it to the others, and a later run never replaces it.
+# Losing every copy of the key loses the data, so keep an offline copy too
+# Rotating the key: set openbao_seal_key_id to a new ID and openbao_seal_key_name to a new file name, and openbao_seal_previous_key_id/_name to
+# the old ones; a run then makes the new key and restarts the members one at a time. Once every member is unsealed, remove the previous_*
+# settings and list the old key file in openbao_seal_retired_key_files; that run restarts on the new key alone, then shreds the old file
 # Inventory per member: vault_domain (its own name, which its certificate is issued for); optional vault_port (default 8200), vault_cluster_port (default 8201)
 # Never initialises OpenBao: run bao operator init on one member and keep the recovery keys yourself
 - name: Install the OpenBao cluster
@@ -14,7 +18,14 @@
     openbao_version: "2.7.3"
     openbao_deb_sha256: 0800c71469c1d7a5d5c9fb37ce0e441cad97d9fe122dab70391c8371e290b935
     openbao_config_path: /etc/openbao/openbao.hcl
-    openbao_seal_key_path: /etc/openbao/unseal.key
+    # The seal disk Terraform attaches as scsi1, and where it is mounted
+    openbao_seal_disk: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+    openbao_seal_dir: /etc/openbao/seal
+    openbao_seal_key_path: "{{ openbao_seal_dir }}/{{ openbao_seal_key_name | default('unseal.key') }}"
+    # Set only while rotating: the key the data is sealed with now, kept readable until every member has the new one
+    openbao_seal_previous_key_path: >-
+      {{ (openbao_seal_dir ~ '/' ~ openbao_seal_previous_key_name) if openbao_seal_previous_key_name is defined
+         else openbao_seal_previous_key_file | default('') }}
     # Talk to the local server; the certificate is issued for vault_domain, not 127.0.0.1
     openbao_local_env:
       VAULT_ADDR: "https://127.0.0.1:{{ vault_port | default(8200) }}"
@@ -55,6 +66,10 @@
       seal "static" {
         current_key_id = "{{ openbao_seal_key_id | default('static-1') }}"
         current_key    = "file://{{ openbao_seal_key_path }}"
+      {% if openbao_seal_previous_key_id is defined %}
+        previous_key_id = "{{ openbao_seal_previous_key_id }}"
+        previous_key    = "file://{{ openbao_seal_previous_key_path }}"
+      {% endif %}
       }
 
   pre_tasks:
@@ -129,6 +144,98 @@
         acme_ssl_owner: openbao
         acme_ssl_group: openbao
 
+    # The seal key lives on its own disk, which Proxmox backups skip, so no VM backup ever holds the key next to the data
+    - name: Prepare the seal disk
+      block:
+        - name: Require the seal disk
+          ansible.builtin.stat:
+            path: "{{ openbao_seal_disk }}"
+          register: openbao_seal_disk_stat
+          failed_when: not openbao_seal_disk_stat.stat.exists
+
+        - name: Read the seal disk's filesystem
+          ansible.builtin.command:
+            argv: [blkid, -o, value, -s, TYPE, "{{ openbao_seal_disk }}"]
+          register: openbao_seal_fs
+          changed_when: false
+          failed_when: openbao_seal_fs.rc not in [0, 2]
+          check_mode: false
+
+        # Only a blank disk is formatted, so a key already on it is never wiped
+        - name: Format a blank seal disk
+          ansible.builtin.command:
+            argv: [mkfs.ext4, -q, -L, openbao-seal, "{{ openbao_seal_disk }}"]
+          when: openbao_seal_fs.stdout | length == 0
+          changed_when: true
+
+        # systemd names a mount unit after its escaped path
+        - name: Name the seal mount unit
+          ansible.builtin.command:
+            argv: [systemd-escape, --path, --suffix=mount, "{{ openbao_seal_dir }}"]
+          register: openbao_seal_unit
+          changed_when: false
+          check_mode: false
+
+        - name: Write the seal mount unit
+          ansible.builtin.copy:
+            dest: "/etc/systemd/system/{{ openbao_seal_unit.stdout }}"
+            mode: "0644"
+            content: |
+              # Managed by ansible/playbooks/deployment/app-openbao-cluster.yaml: OpenBao's seal key disk
+              [Mount]
+              What={{ openbao_seal_disk }}
+              Where={{ openbao_seal_dir }}
+              Type=ext4
+              Options=defaults,nodev,nosuid,noexec
+
+              [Install]
+              WantedBy=multi-user.target
+
+        - name: Create OpenBao's drop-in folder
+          ansible.builtin.file:
+            path: /etc/systemd/system/openbao.service.d
+            state: directory
+            mode: "0755"
+
+        # OpenBao exits if its key is missing, so it waits for the disk instead of crash-looping
+        - name: Make OpenBao wait for the seal disk
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/openbao.service.d/seal-disk.conf
+            mode: "0644"
+            content: |
+              # Managed by ansible/playbooks/deployment/app-openbao-cluster.yaml
+              [Unit]
+              RequiresMountsFor={{ openbao_seal_dir }}
+
+        - name: Mount the seal disk
+          ansible.builtin.systemd_service:
+            name: "{{ openbao_seal_unit.stdout }}"
+            state: started
+            enabled: true
+            daemon_reload: true
+
+        - name: Hand the seal folder to OpenBao
+          ansible.builtin.file:
+            path: "{{ openbao_seal_dir }}"
+            state: directory
+            owner: openbao
+            group: openbao
+            mode: "0700"
+
+    # During a rotation the old key must be on every member, or a restarted member could not read the data
+    - name: Require the previous key while rotating
+      ansible.builtin.stat:
+        path: "{{ openbao_seal_previous_key_path }}"
+      register: openbao_previous_key_stat
+      failed_when: not openbao_previous_key_stat.stat.exists
+      when: openbao_seal_previous_key_id is defined
+
+    # A new key on an initialised cluster without the old one configured would lock every member out
+    - name: Look for existing cluster data
+      ansible.builtin.stat:
+        path: /opt/openbao/data/raft/raft.db
+      register: openbao_data_stat
+
     # The seal key: one key for every member, made once and never replaced, since the data can't be read without it
     - name: Look for each member's seal key
       ansible.builtin.stat:
@@ -140,6 +247,17 @@
       ansible.builtin.set_fact:
         openbao_key_holders: "{{ ansible_play_hosts | map('extract', hostvars) | selectattr('openbao_key_stat.stat.exists') | map(attribute='inventory_hostname') | list }}"
       run_once: true
+
+    - name: Stop before sealing existing data with an unknown key
+      ansible.builtin.assert:
+        that: >-
+          openbao_seal_previous_key_id is defined
+          or ansible_play_hosts | map('extract', hostvars) | selectattr('openbao_data_stat.stat.exists') | list | length == 0
+        fail_msg: >-
+          No member has a seal key at {{ openbao_seal_key_path }}, but the cluster has data. Restore the key from its offline copy,
+          or set openbao_seal_previous_key_id and openbao_seal_previous_key_name (or _file) to the key the data is sealed with to rotate to a new one.
+      run_once: true
+      when: openbao_key_holders | length == 0
 
     # Only when no member has one, so a lost member never causes a new key
     # Created readable by its owner only from the first byte
@@ -278,3 +396,13 @@
              else 'initialised and unsealed' }}
       vars:
         openbao_state: "{{ openbao_status.stdout | from_json }}"
+
+    # After a rotation, once every member runs on the new key alone: shreds old key files listed in openbao_seal_retired_key_files
+    - name: Remove retired seal keys
+      ansible.builtin.command:
+        argv: [shred, -u, "{{ item }}"]
+        removes: "{{ item }}"
+      loop: "{{ openbao_seal_retired_key_files | default([]) }}"
+      when:
+        - openbao_seal_previous_key_id is not defined
+        - not (openbao_status.stdout | from_json).sealed
