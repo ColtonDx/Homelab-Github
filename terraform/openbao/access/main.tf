@@ -93,13 +93,6 @@ resource "vault_auth_backend" "userpass" {
   description = "People: admin logins, users made by hand"
 }
 
-# One-off: adopts the userpass mount enabled by hand on 2026-12-09; remove after the apply
-import {
-  for_each = var.enabled ? toset([var.userpass_mount]) : toset([])
-  to       = vault_auth_backend.userpass[0]
-  id       = each.value
-}
-
 resource "vault_auth_backend" "approle" {
   count = var.enabled ? 1 : 0
 
