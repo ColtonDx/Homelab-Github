@@ -5,12 +5,12 @@
 {%- endif -%}
 {%- set _ = rules.append(['tcp', host_firewall_ssh_port, host_firewall_ssh_sources, 'ssh']) -%}
 {%- for r in host_firewall_allow -%}
-{%-   set _ = rules.append([r.proto | default('tcp'), r.port, r.from | default([]), r.comment | default('')]) -%}
+{%-   set _ = rules.append([r.proto | default('tcp'), r.port | default(''), r.from | default([]), r.comment | default('')]) -%}
 {%- endfor -%}
 {%- set lines = [] -%}
 {%- for proto, port, sources, comment in rules -%}
 {%-   set note = (' comment "' ~ (comment | regex_replace('[^A-Za-z0-9 ._:/-]', '')) ~ '"') if comment else '' -%}
-{%-   set match = 'meta l4proto ' ~ proto ~ ' ct original proto-dst ' ~ port ~ ' accept' ~ note -%}
+{%-   set match = 'meta l4proto ' ~ proto ~ ((' ct original proto-dst ' ~ port) if port | string | length > 0 else '') ~ ' accept' ~ note -%}
 {%-   set v4 = sources | map('string') | reject('search', ':') | list -%}
 {%-   set v6 = sources | map('string') | select('search', ':') | list -%}
 {%-   if sources | length == 0 -%}{%- set _ = lines.append(match) -%}{%- endif -%}

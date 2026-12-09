@@ -8,6 +8,9 @@
 # settings and list the old key file in openbao_seal_retired_key_files; that run restarts on the new key alone, then shreds the old file
 # Inventory per member: vault_domain (its own name, which its certificate is issued for); optional vault_port (default 8200), vault_cluster_port (default 8201)
 # Never initialises OpenBao: run bao operator init on one member and keep the recovery keys yourself
+# Optional shared address: openbao_shared_address (an unused IP in the members' subnet, openbao_shared_prefix default 24) and openbao_shared_name;
+# keepalived keeps it on an unsealed member (unicast VRRP between members, which their firewalls must allow), every member's certificate also
+# covers the name, and the name gets a DNS record. openbao_vrrp_router_id (default 51) must be unique on the subnet
 # Lost every admin login: a new root token needs a login (OpenBao 2.6+) plus the recovery-key quorum. With no login left, set
 # openbao_unauthed_generate_root=true and run this (rolling restart), run bao operator generate-root -init with 3 recovery keys,
 # then set it back to false and run again; anyone who can reach the API can start or cancel an attempt while it is on
@@ -120,7 +123,7 @@
         deb: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
       register: openbao_package
 
-    # Members join each other by name, so every member's name is published as a DNS-only record first
+    # Members join each other by name, so every member's name (and the shared name, if set) is published as a DNS-only record first
     - name: Publish the members' names in OPNsense Dnsmasq
       ansible.builtin.include_tasks: ../opnsense/tasks/dnsmasq_reserve_ip.yaml
       vars:
@@ -128,7 +131,9 @@
         openbao_member_records: >-
           [{% for member in groups['vault_cluster'] %}{{ {'name': hostvars[member].vault_domain.split('.') | first,
             'domain': hostvars[member].vault_domain.split('.')[1:] | join('.'), 'ip': hostvars[member].ansible_host} | to_json }}{{
-            ',' if not loop.last }}{% endfor %}]
+            ',' if not loop.last }}{% endfor %}{% if openbao_shared_name is defined and openbao_shared_address is defined %},{{
+            {'name': openbao_shared_name.split('.') | first, 'domain': openbao_shared_name.split('.')[1:] | join('.'),
+             'ip': openbao_shared_address} | to_json }}{% endif %}]
       run_once: true
 
     # The Cloudflare credentials the DNS challenge needs
@@ -140,6 +145,8 @@
       ansible.builtin.include_tasks: ../tls/tasks/issue_certificate.yaml
       vars:
         acme_domain: "{{ vault_domain }}"
+        # Clients of the shared address reach whichever member holds it, so every member's certificate covers that name too
+        acme_alt_domains: "{{ [openbao_shared_name] if openbao_shared_name is defined else [] }}"
         acme_ssl_dir: /opt/openbao/tls
         acme_key_path: /opt/openbao/tls/tls.key
         acme_fullchain_path: /opt/openbao/tls/tls.crt
@@ -402,6 +409,65 @@
              else 'initialised and unsealed' }}
       vars:
         openbao_state: "{{ openbao_status.stdout | from_json }}"
+
+    # Keeps the shared address on a member that answers as unsealed; equal priorities and nopreempt, so it only moves when its holder fails
+    - name: Run the shared address
+      when: openbao_shared_address is defined
+      block:
+        - name: Install keepalived
+          ansible.builtin.apt:
+            name: keepalived
+            state: present
+
+        # Unicast between members, since the host firewall drops multicast; the health check is the local API, sealed or down means not eligible
+        - name: Write the keepalived config
+          ansible.builtin.copy:
+            dest: /etc/keepalived/keepalived.conf
+            content: |
+              # Managed by ansible/playbooks/deployment/app-openbao-cluster.yaml
+              global_defs {
+                enable_script_security
+                script_user nobody
+              }
+
+              vrrp_script openbao_unsealed {
+                script "/usr/bin/curl -sfk -o /dev/null https://127.0.0.1:{{ vault_port | default(8200) }}/v1/sys/health?standbyok=true"
+                interval 2
+                timeout 2
+                fall 2
+                rise 2
+              }
+
+              vrrp_instance openbao {
+                state BACKUP
+                nopreempt
+                interface {{ ansible_facts.default_ipv4.interface }}
+                virtual_router_id {{ openbao_vrrp_router_id | default(51) }}
+                priority 100
+                advert_int 1
+                unicast_src_ip {{ ansible_host }}
+                unicast_peer {
+              {% for peer in groups['vault_cluster'] | reject('equalto', inventory_hostname) %}
+                  {{ hostvars[peer].ansible_host }}
+              {% endfor %}
+                }
+                virtual_ipaddress {
+                  {{ openbao_shared_address }}/{{ openbao_shared_prefix | default(24) }}
+                }
+                track_script {
+                  openbao_unsealed
+                }
+              }
+            owner: root
+            group: root
+            mode: "0640"
+          register: openbao_keepalived_config
+
+        - name: Enable and start keepalived
+          ansible.builtin.systemd_service:
+            name: keepalived
+            enabled: true
+            state: "{{ 'restarted' if openbao_keepalived_config is changed else 'started' }}"
 
     # After a rotation, once every member runs on the new key alone: shreds old key files listed in openbao_seal_retired_key_files
     - name: Remove retired seal keys
