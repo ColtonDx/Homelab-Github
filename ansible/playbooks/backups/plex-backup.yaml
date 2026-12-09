@@ -5,6 +5,7 @@
 # Extra vars: target_hosts (default plex)
 # Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
+# Inventory: plex_backup_window_minutes (default 20) caps the Uptime Kuma window opened while Plex is stopped; the Kuma login comes from Vault (connect_kuma.yaml)
 # Inventory: backup_relay_dir moves the runner's relay folder (default: the system temp folder)
 # A private folder on the runner holds the encrypted archives between the pull and the push
 - name: Prepare the runner's relay folder
@@ -66,6 +67,12 @@
       loop: "{{ include_items }}"
       register: item_stats
 
+    # Opened before Plex stops, so the stop raises no Uptime Kuma alert
+    - name: Open an Uptime Kuma maintenance window
+      ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+      vars:
+        plex_window_state: present
+
     # Plex is only stopped inside this block, so the rescue and cleanup below always run around it
     - name: Copy Plex data, archive it and hand it to the runner
       block:
@@ -97,6 +104,12 @@
           ansible.builtin.service:
             name: "{{ service_name }}"
             state: started
+
+        # Plex is back, so alerting resumes now rather than when the window expires
+        - name: Close the Uptime Kuma maintenance window
+          ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+          vars:
+            plex_window_state: absent
 
         # Preferences.xml holds the Plex account token, so the archive is readable only by root
         - name: Create the archive from the copied data
@@ -149,6 +162,12 @@
           ansible.builtin.service:
             name: "{{ service_name }}"
             state: started
+
+        # Harmless if it was already closed
+        - name: Close the Uptime Kuma maintenance window after a failure
+          ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+          vars:
+            plex_window_state: absent
 
         # Recorded rather than raised here, so the runner's play still clears the relay folder; that play fails the run
         - name: Record the failure
