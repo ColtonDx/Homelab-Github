@@ -7,15 +7,20 @@
   ansible.builtin.assert:
     that:
       - host_firewall_mode in ['log', 'enforce']
-      - (host_firewall_open_tcp + host_firewall_allow | map(attribute='port', default='') | list)
+      - (host_firewall_open_tcp + host_firewall_port_rules | map(attribute='port', default='') | list)
         | map('string') | reject('match', '^[0-9]+(-[0-9]+)?$') | list | length == 0
-      - host_firewall_allow | map(attribute='proto', default='tcp') | reject('in', ['tcp', 'udp']) | list | length == 0
+      - host_firewall_allow | map(attribute='proto', default='tcp') | reject('in', ['tcp', 'udp', 'vrrp']) | list | length == 0
+      - host_firewall_allow | selectattr('proto', 'defined') | selectattr('proto', 'equalto', 'vrrp') | selectattr('port', 'defined') | list | length == 0
       - (host_firewall_ssh_sources + host_firewall_allow | map(attribute='from', default=[]) | flatten)
         | map('string') | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]+)?$') | list | length == 0
     fail_msg: >-
-      host_firewall_mode must be log or enforce; ports must be numbers or ranges like 8000-8010; proto tcp or udp;
+      host_firewall_mode must be log or enforce; ports must be numbers or ranges like 8000-8010; proto tcp or udp, or vrrp with no port;
       sources plain addresses or networks. Nothing was changed on {{ inventory_hostname }}.
     quiet: true
+  vars:
+    # tcp and udp rules carry ports; other protocols (vrrp) have none
+    host_firewall_port_rules: "{{ host_firewall_allow | rejectattr('proto', 'defined') | list
+      + host_firewall_allow | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'udp']) | list }}"
 
 - name: Install nftables
   ansible.builtin.apt:
