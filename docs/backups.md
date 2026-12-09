@@ -7,7 +7,7 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 | GitLab data and configuration | Backup \| Gitlab (`ansible/playbooks/backups/gitlab-backup.yaml`) | `<backup_push_root>/Gitlab` | age |
 | Vault data, configuration and TLS files | Backup \| Vault (`ansible/playbooks/backups/vault-backup.yaml`) | `<backup_push_root>/Hashicorp` | age |
 | OPNsense configuration | Backup \| OPNsense (`ansible/playbooks/backups/opnsense-backup.yaml`) | `<backup_push_root>/Opnsense` | age |
-| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner | `<backup_push_root>/Plex` | age |
+| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner in parts | `<backup_push_root>/Plex` | age |
 | Docker volumes | DVBMv3, for every container with a `Backup` label ([docker/dvbm.md](docker/dvbm.md)) | DVBMv3's own storage | DVBMv3 |
 | Proxmox VMs | vzdump jobs set by `ansible/playbooks/proxmox/tasks/backup.yaml` (inventory `proxmox_backup`) | The `proxmox_backup` storage | No |
 
@@ -95,7 +95,7 @@ The container registry, CI artifacts and job logs are skipped by the backup (`gi
 ### Plex
 
 1. Stop Plex: `systemctl stop plexmediaserver`.
-2. Decrypt `plex_backup_<stamp>.tar.gz.age` and list it (`tar -tzf`) to see its top folder.
+2. The backup is stored in parts (`plex_backup_<stamp>.tar.gz.age.part-0000`, `-0001`, …): join them in order and decrypt (`cat plex_backup_<stamp>.tar.gz.age.part-* | age -d -i <key> > plex.tar.gz`), then list it (`tar -tzf`) to see its top folder.
 3. Unpack it and copy its items (`Metadata`, `Media`, `Plug-in Support`, `Preferences.xml`, …) over the data folder (`plex_data_dir`).
 4. `chown -R plex:plex` the data folder, start Plex, and check the libraries load.
 
