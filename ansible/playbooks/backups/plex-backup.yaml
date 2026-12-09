@@ -4,6 +4,7 @@
 # Extra vars: target_hosts (default plex)
 # Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
+# Inventory: backup_relay_dir puts the runner's relay folder on a disk big enough for the archive (default: the system temp folder)
 # A private folder on the runner holds the encrypted archives between the pull and the push
 - name: Prepare the runner's relay folder
   hosts: localhost
@@ -13,6 +14,7 @@
       ansible.builtin.tempfile:
         state: directory
         prefix: plex_backup_relay_
+        path: "{{ backup_relay_dir | default(omit) }}"
       register: plex_relay
 
 - name: Back up Plex Media Server
@@ -123,10 +125,10 @@
             name: "{{ service_name }}"
             state: started
 
-        # Re-raise so the run still reports the failure
-        - name: Fail the run after restoring Plex
-          ansible.builtin.fail:
-            msg: "Plex backup failed at '{{ ansible_failed_task.name }}'; Plex was restarted and temporary files removed."
+        # Recorded rather than raised here, so the runner's play still clears the relay folder; that play fails the run
+        - name: Record the failure
+          ansible.builtin.set_fact:
+            plex_backup_error: "Plex backup failed at '{{ ansible_failed_task.name }}'; Plex was restarted and temporary files removed."
 
       always:
         # Remove the temporary copy and archive whether the backup worked or not
@@ -146,6 +148,21 @@
   tasks:
     - name: Push the relayed archives and clear the relay folder
       block:
+        # Reports a failure on the Plex host now that cleanup is guaranteed
+        - name: Fail the run if the Plex side failed
+          ansible.builtin.fail:
+            msg: "{{ plex_errors | join('; ') }}"
+          vars:
+            plex_errors: "{{ query('ansible.builtin.inventory_hostnames', target_hosts | default('plex')) | map('extract', hostvars) | selectattr('plex_backup_error', 'defined') | map(attribute='plex_backup_error') | list }}"
+          when: plex_errors | length > 0
+
+        # Catches a Plex host that never got as far as the pull, e.g. unreachable
+        - name: Require a relayed archive
+          ansible.builtin.assert:
+            that: query('ansible.builtin.fileglob', plex_relay.path ~ '/*.age') | length > 0
+            fail_msg: No encrypted archive reached the runner, so nothing was pushed
+            quiet: true
+
         - name: Copy the backup to the backup server
           ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
           vars:
