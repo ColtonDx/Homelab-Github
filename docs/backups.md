@@ -6,6 +6,7 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 |---|---|---|---|
 | GitLab data and configuration | Backup \| Gitlab (`ansible/playbooks/backups/gitlab-backup.yaml`) | `<backup_push_root>/Gitlab` | age |
 | Vault data, configuration and TLS files | Backup \| Vault (`ansible/playbooks/backups/vault-backup.yaml`) | `<backup_push_root>/Hashicorp` | age |
+| OpenBao cluster (Raft snapshot) | Backup \| OpenBao (`ansible/playbooks/backups/openbao-backup.yaml`), from the runner | `<backup_push_root>/OpenBao` | age; restoring also needs the seal key (kept offline, never with these backups) |
 | OPNsense configuration | Backup \| OPNsense (`ansible/playbooks/backups/opnsense-backup.yaml`) | `<backup_push_root>/Opnsense` | age |
 | Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner in parts | `<backup_push_root>/Plex` | age |
 | Docker volumes | DVBMv3, for every container with a `Backup` label ([docker/dvbm.md](docker/dvbm.md)) | DVBMv3's own storage | DVBMv3 |
@@ -65,6 +66,13 @@ The archive holds Vault's storage folder, configuration and TLS files, with abso
    Move the existing storage folder aside first if you might want it back.
 4. Start Vault (`systemctl start vault`) and unseal it with the unseal keys.
 5. Check: `vault status` shows unsealed, and a known secret path reads.
+
+### OpenBao
+
+1. Get a running cluster with the same seal key: either the existing members, or rebuilt ones with the key restored from its offline copy onto each seal disk.
+2. Decrypt the snapshot: `age -d -i key.txt openbao_<stamp>.snap.age > openbao.snap`.
+3. On one member, logged in with a token allowed to restore: `bao operator raft snapshot restore -force openbao.snap`. The other members follow it.
+4. Check `bao status` on each member and read one known secret.
 
 ### GitLab
 
