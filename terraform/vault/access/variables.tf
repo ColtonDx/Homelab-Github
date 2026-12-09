@@ -3,6 +3,13 @@ variable "vault_address" {
   description = "The Vault this project manages, e.g. https://vault.example.com:8200; VAULT_ADDR is ignored"
 }
 
+variable "vault_token" {
+  type        = string
+  default     = null
+  sensitive   = true
+  description = "Token for the Vault at vault_address, with rights to write policies and AppRoles; null falls back to VAULT_TOKEN"
+}
+
 variable "enabled" {
   type        = bool
   description = "False removes everything this project manages from the Vault it points at, e.g. before pointing it at another Vault"
