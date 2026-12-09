@@ -84,6 +84,22 @@ resource "vault_policy" "admin" {
 }
 
 # Its own AppRole mount, so the tiers never share or clash with a hand-made one
+# Username and password logins for people; users and passwords are made by hand, so no password reaches the code or the state
+resource "vault_auth_backend" "userpass" {
+  count = var.enabled ? 1 : 0
+
+  type        = "userpass"
+  path        = var.userpass_mount
+  description = "People: admin logins, users made by hand"
+}
+
+# One-off: adopts the userpass mount enabled by hand on 2026-12-09; remove after the apply
+import {
+  for_each = var.enabled ? toset([var.userpass_mount]) : toset([])
+  to       = vault_auth_backend.userpass[0]
+  id       = each.value
+}
+
 resource "vault_auth_backend" "approle" {
   count = var.enabled ? 1 : 0
 

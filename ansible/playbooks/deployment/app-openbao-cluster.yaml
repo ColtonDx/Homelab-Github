@@ -8,6 +8,9 @@
 # settings and list the old key file in openbao_seal_retired_key_files; that run restarts on the new key alone, then shreds the old file
 # Inventory per member: vault_domain (its own name, which its certificate is issued for); optional vault_port (default 8200), vault_cluster_port (default 8201)
 # Never initialises OpenBao: run bao operator init on one member and keep the recovery keys yourself
+# Lost every admin login: a new root token needs a login (OpenBao 2.6+) plus the recovery-key quorum. With no login left, set
+# openbao_unauthed_generate_root=true and run this (rolling restart), run bao operator generate-root -init with 3 recovery keys,
+# then set it back to false and run again; anyone who can reach the API can start or cancel an attempt while it is on
 - name: Install the OpenBao cluster
   hosts: vault_cluster
   become: true
@@ -61,6 +64,9 @@
         cluster_address = "0.0.0.0:{{ vault_cluster_port | default(8201) }}"
         tls_cert_file   = "/opt/openbao/tls/tls.crt"
         tls_key_file    = "/opt/openbao/tls/tls.key"
+      {% if openbao_unauthed_generate_root | default(false) | bool %}
+        disable_unauthed_generate_root_endpoints = false
+      {% endif %}
       }
 
       seal "static" {
