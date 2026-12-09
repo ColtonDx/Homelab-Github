@@ -10,6 +10,7 @@ host_firewall_ssh_sources: []
 host_firewall_ssh_port: 22
 # This host's other inbound rules: a list of { port, proto (tcp or udp, default tcp), from (list of addresses or networks; omitted means
 # anywhere), comment }. port may be a range such as "8000-8010". Rules apply to host services and to Docker-published ports alike
+# A protocol without ports (e.g. proto: vrrp) takes no port
 host_firewall_allow: []
 # Most would-drop or dropped packets logged per minute, so a scan cannot flood the journal
 host_firewall_log_per_minute: 10
