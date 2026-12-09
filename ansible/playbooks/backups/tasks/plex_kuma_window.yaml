@@ -1,0 +1,33 @@
+---
+# Task file: opens (plex_window_state present) or closes (absent) an Uptime Kuma maintenance window for this host's monitors while Plex is stopped
+# Inventory: plex_backup_window_minutes (default 20) is how long the window lasts if the run dies before closing it
+# A Kuma or Vault problem only warns, so the backup never waits on monitoring
+- name: Change the Uptime Kuma maintenance window
+  become: false
+  block:
+    # The same monitors the inventory sync creates for this host
+    - name: Find this host's monitors
+      ansible.builtin.include_tasks:
+        file: ../../uptime-kuma/tasks/read_host_monitors.yaml
+        apply:
+          become: false
+      vars:
+        kuma_hosts: ["{{ inventory_hostname }}"]
+      when: plex_window_state == 'present'
+
+    - name: Set the maintenance window
+      ansible.builtin.include_tasks:
+        file: ../../uptime-kuma/tasks/set_maintenance_window.yaml
+        apply:
+          become: false
+      vars:
+        kuma_maintenance_title: "Backing up {{ inventory_hostname }}"
+        kuma_maintenance_state: "{{ plex_window_state }}"
+        kuma_maintenance_monitors: "{{ kuma_host_monitors | default([]) | map(attribute='name') | list }}"
+        kuma_maintenance_minutes: "{{ plex_backup_window_minutes | default(20) }}"
+        kuma_maintenance_description: "Plex stopped for plex-backup.yaml"
+      when: plex_window_state == 'absent' or kuma_host_monitors | default([]) | length > 0
+  rescue:
+    - name: Warn that the window could not be changed
+      ansible.builtin.debug:
+        msg: "Could not {{ 'open' if plex_window_state == 'present' else 'close' }} the Uptime Kuma window for {{ inventory_hostname }}; Plex monitors may alert, or stay quiet until the window expires."
