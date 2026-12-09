@@ -1,3 +1,8 @@
+variable "vault_address" {
+  type        = string
+  description = "The Vault this project manages, e.g. https://vault.example.com:8200; VAULT_ADDR is ignored"
+}
+
 variable "enabled" {
   type        = bool
   description = "False removes everything this project manages from the Vault it points at, e.g. before pointing it at another Vault"
