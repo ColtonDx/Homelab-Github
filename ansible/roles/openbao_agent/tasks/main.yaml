@@ -93,7 +93,7 @@
 - name: Install the rotation script
   ansible.builtin.template:
     src: openbao-agent-rotate.j2
-    dest: /usr/local/libexec/openbao-agent-rotate
+    dest: /usr/local/bin/openbao-agent-rotate
     owner: root
     group: root
     mode: "0755"
