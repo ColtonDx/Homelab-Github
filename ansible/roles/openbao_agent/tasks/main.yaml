@@ -30,13 +30,14 @@
     name: jq
     state: present
 
-# The package also ships the server's unit; a runner never runs an OpenBao server
+# The package also ships the server's unit; a runner never runs an OpenBao server. Check mode skips it, since the unit only exists once installed
 - name: Keep the OpenBao server off
   ansible.builtin.systemd_service:
     name: openbao.service
     state: stopped
     enabled: false
     masked: true
+  when: not ansible_check_mode
 
 - name: Create the agent account
   ansible.builtin.user:
