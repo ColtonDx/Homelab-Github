@@ -40,10 +40,10 @@
         var: frigate_viewer_password
     frigate_acme_secrets:
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_API
+        field: "{{ vault_cloudflare_token_field | default('CF_API') }}"
         var: cloudflare_api_token
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_EMAIL
+        field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}"
         var: acme_email
     frigate_tls: "{{ frigate_tls_dir | default((frigate_dir | default('/opt/frigate')) ~ '/tls') }}"
 

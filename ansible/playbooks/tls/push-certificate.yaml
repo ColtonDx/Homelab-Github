@@ -3,7 +3,7 @@
 # Inventory: hosts in tls_push (or target_hosts), each with tls_push_certificate: { domains, dir, owner, group } and optional key_name / fullchain_name
 # Renews only when the host's copy is missing, expires within tls_push_renew_days (default 30) or does not cover every domain; tls_push_force=true renews now
 # The key is written before the fullchain, each by atomic rename, so a watcher on the fullchain always sees a matching pair; the service reloads itself
-# Vault: CF_API and CF_EMAIL at cloudflare (vault_cloudflare_path renames it), the token the ACME hosts use; it stays on the runner
+# Vault: CF_API and CF_EMAIL at cloudflare (vault_cloudflare_path renames the path, vault_cloudflare_token_field and vault_cloudflare_email_field the fields), the token the ACME hosts use; it stays on the runner
 # Meant for a weekly schedule; Let's Encrypt allows 5 identical certificates a week, so avoid repeated forced runs
 - name: Push ACME certificates to hosts
   hosts: "{{ target_hosts | default('tls_push') }}"
@@ -77,10 +77,10 @@
           vars:
             vault_secrets:
               - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-                field: CF_API
+                field: "{{ vault_cloudflare_token_field | default('CF_API') }}"
                 var: cloudflare_api_token
               - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-                field: CF_EMAIL
+                field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}"
                 var: acme_email
 
         # A fresh acme.sh home each run, deleted below, so no account or token is left on the runner
