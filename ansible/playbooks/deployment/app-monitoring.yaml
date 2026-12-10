@@ -6,6 +6,7 @@
 # Proxmox metrics: set monitoring_server_pve_targets; needs PROXMOX_GRAFANA_TOKEN_ID and PROXMOX_GRAFANA_TOKEN_SECRET (a read-only PVEAuditor token) at proxmox
 # OPNsense metrics: set monitoring_server_opnsense_address; needs grafana/API_KEY and grafana/API_SECRET (a read-only API user) at opnsense
 # GeoIP for firewall logs: set monitoring_server_geoip; needs MAXMIND_ACCOUNT_ID and MAXMIND_LICENSE_KEY at maxmind
+# Plex sessions: set monitoring_server_plex_url; needs the server owner's PLEX_TOKEN at plex (vault_plex_path renames it)
 # Extra scrape jobs (monitoring_server_scrape_jobs) can name a bearer token by vault_path and vault_field
 # HTTPS: set monitoring_server_grafana_domain and this issues Grafana's certificate with ACME, which also needs CF_API and CF_EMAIL at cloudflare
 - name: Install the monitoring stack
@@ -21,6 +22,7 @@
          + (monitoring_pve_secrets if monitoring_server_pve_targets | default([]) | length > 0 else [])
          + (monitoring_opnsense_secrets if monitoring_server_opnsense_address | default('') | length > 0 else [])
          + (monitoring_maxmind_secrets if monitoring_server_geoip | default(false) | bool else [])
+         + (monitoring_plex_secrets if monitoring_server_plex_url | default('') | length > 0 else [])
          + monitoring_scrape_secrets | default([]) }}
     monitoring_pve_secrets:
       - path: "{{ vault_proxmox_path | default('proxmox') }}"
@@ -44,6 +46,11 @@
       - path: "{{ vault_maxmind_path | default('maxmind') }}"
         field: MAXMIND_LICENSE_KEY
         var: monitoring_server_maxmind_license_key
+    # The Plex server owner's token for the sessions exporter
+    monitoring_plex_secrets:
+      - path: "{{ vault_plex_path | default('plex') }}"
+        field: PLEX_TOKEN
+        var: monitoring_server_plex_token
     monitoring_vault_secrets:
       - path: "{{ vault_grafana_path | default('grafana') }}"
         field: GRAFANA_ADMIN_PASSWORD

@@ -3,7 +3,14 @@
 
 // Host metrics: CPU, memory, disks, filesystems, network, load and systemd units
 prometheus.exporter.unix "host" {
-  enable_collectors = ["systemd"]
+  enable_collectors = {{ (['systemd'] + (['textfile'] if monitoring_client_intel_gpu | bool else [])) | to_json }}
+{% if monitoring_client_intel_gpu | bool %}
+
+  // Files written by local samplers, such as the Intel GPU one
+  textfile {
+    directory = "{{ monitoring_client_textfile_dir }}"
+  }
+{% endif %}
 
   filesystem {
     fs_types_exclude     = "{{ monitoring_client_fs_types_exclude }}"

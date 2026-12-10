@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# Samples the Intel iGPU every {{ monitoring_client_intel_gpu_interval }}s for Alloy's textfile collector; root, since intel_gpu_top reads perf counters
+[Unit]
+Description=Intel GPU metrics for Alloy
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/bin/intel-gpu-metrics
+Restart=always
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths={{ monitoring_client_textfile_dir }}
+
+[Install]
+WantedBy=multi-user.target

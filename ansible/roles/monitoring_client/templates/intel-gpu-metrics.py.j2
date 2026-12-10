@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# {{ ansible_managed }}
+# Runs intel_gpu_top in JSON mode and rewrites {{ monitoring_client_textfile_dir }}/intel_gpu.prom after every sample, for Alloy's textfile collector
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+OUT_DIR = "{{ monitoring_client_textfile_dir }}"
+OUT = os.path.join(OUT_DIR, "intel_gpu.prom")
+INTERVAL_MS = str(int({{ monitoring_client_intel_gpu_interval }}) * 1000)
+{% raw %}
+
+
+def num(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def render(sample):
+    """One intel_gpu_top sample as Prometheus text."""
+    out = []
+    engines = sample.get("engines", {})
+    out.append("# HELP intel_gpu_engine_busy_percent Share of the sample the engine was busy")
+    out.append("# TYPE intel_gpu_engine_busy_percent gauge")
+    for name, values in sorted(engines.items()):
+        label = name.replace("\\", "").replace('"', "")
+        out.append(f'intel_gpu_engine_busy_percent{{engine="{label}"}} {num(values.get("busy"))}')
+    freq = sample.get("frequency", {})
+    out.append("# HELP intel_gpu_frequency_mhz GPU frequency, requested and actual")
+    out.append("# TYPE intel_gpu_frequency_mhz gauge")
+    for kind in ("requested", "actual"):
+        if kind in freq:
+            out.append(f'intel_gpu_frequency_mhz{{type="{kind}"}} {num(freq[kind])}')
+    power = sample.get("power", {})
+    out.append("# HELP intel_gpu_power_watts Power draw by domain")
+    out.append("# TYPE intel_gpu_power_watts gauge")
+    for domain, value in sorted(power.items()):
+        if domain != "unit":
+            out.append(f'intel_gpu_power_watts{{domain="{domain}"}} {num(value)}')
+    out.append("# HELP intel_gpu_rc6_percent Share of the sample the GPU spent idle in RC6")
+    out.append("# TYPE intel_gpu_rc6_percent gauge")
+    out.append(f'intel_gpu_rc6_percent {num(sample.get("rc6", {}).get("value"))}')
+    out.append("# HELP intel_gpu_last_sample_timestamp_seconds When the sampler last wrote, so a stuck sampler shows")
+    out.append("# TYPE intel_gpu_last_sample_timestamp_seconds gauge")
+    out.append(f"intel_gpu_last_sample_timestamp_seconds {time.time():.0f}")
+    return "\n".join(out) + "\n"
+
+
+def write(text):
+    """Writes beside the target and renames, so Alloy never reads half a file."""
+    fd, tmp = tempfile.mkstemp(dir=OUT_DIR, prefix=".intel_gpu.")
+    with os.fdopen(fd, "w") as handle:
+        handle.write(text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+def main():
+    proc = subprocess.Popen(["intel_gpu_top", "-J", "-s", INTERVAL_MS], stdout=subprocess.PIPE, text=True)
+    decoder = json.JSONDecoder()
+    buf = ""
+    # The output is one JSON array that only closes on exit, so each sample object is decoded as soon as it is complete
+    for line in proc.stdout:
+        buf += line
+        while True:
+            rest = buf.lstrip(" \t\r\n[,")
+            if not rest.startswith("{"):
+                buf = rest
+                break
+            try:
+                sample, end = decoder.raw_decode(rest)
+            except json.JSONDecodeError:
+                buf = rest
+                break
+            write(render(sample))
+            buf = rest[end:]
+    # intel_gpu_top stopped; systemd restarts this service
+    return proc.wait() or 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+{% endraw %}

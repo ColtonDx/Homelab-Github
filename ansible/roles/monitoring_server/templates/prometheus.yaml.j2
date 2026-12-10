@@ -52,6 +52,12 @@ scrape_configs:
     static_configs:
       - targets: ["opnsense-exporter:8080"]
 {% endif %}
+{% if monitoring_server_plex_url %}
+  # Plex streams, transcodes, users and bandwidth; the job name matches the exporter's own dashboard and alert rules
+  - job_name: plex-exporter
+    static_configs:
+      - targets: ["plex-exporter:9594"]
+{% endif %}
 {% for job in monitoring_server_scrape_jobs %}
   - job_name: {{ job.name }}
     metrics_path: {{ job.metrics_path | default('/metrics') }}
