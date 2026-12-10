@@ -4,3 +4,10 @@
   ansible.builtin.systemd_service:
     name: alloy
     state: restarted
+
+# Picks up a new sampler script or unit
+- name: Restart intel-gpu-metrics
+  ansible.builtin.systemd_service:
+    name: intel-gpu-metrics
+    state: restarted
+    daemon_reload: true

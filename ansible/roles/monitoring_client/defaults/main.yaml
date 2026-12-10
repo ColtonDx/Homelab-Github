@@ -28,3 +28,11 @@ monitoring_client_mount_points_exclude: "^/(dev|proc|run|sys|var/lib/docker/.+|v
 # Prometheus endpoints of local services that Alloy also scrapes and forwards, each {name (the job label), address (host:port), metrics_path (default /metrics)};
 # for services whose metrics port must stay off the network, such as one published only on 127.0.0.1
 monitoring_client_scrape_targets: []
+
+# Intel iGPU load (engine busy %, frequency, power, RC6) from intel_gpu_top, read by Alloy's textfile collector as intel_gpu_* metrics;
+# for hosts that transcode with Quick Sync on the i915 driver (intel_gpu_top does not support xe)
+monitoring_client_intel_gpu: false
+# Seconds per intel_gpu_top sample; each sample rewrites the metrics file
+monitoring_client_intel_gpu_interval: 15
+# Folder the sampler writes its .prom file to, read by Alloy's textfile collector
+monitoring_client_textfile_dir: /var/lib/alloy-textfile
