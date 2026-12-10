@@ -55,6 +55,8 @@
         url: "{{ sj_url }}/api/projects"
         headers: { Authorization: "Bearer {{ sj_token }}" }
       register: sj_projects
+      # Read-only, so check mode runs it too and can show what would be posted
+      check_mode: false
 
     # Each project's newest runs of every template, newest first (Semaphore returns up to 200)
     - name: Read each project's recent runs
@@ -67,6 +69,8 @@
       loop_control:
         label: "{{ item.name }}"
       register: sj_runs
+      # Read-only, so check mode runs it too and can show what would be posted
+      check_mode: false
 
     # One list across projects; times are UTC ISO strings, compared as text on their first 19 characters (whole seconds)
     - name: Gather the runs
