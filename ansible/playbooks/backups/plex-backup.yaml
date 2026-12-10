@@ -69,9 +69,11 @@
 
     # Opened before Plex stops, so the stop raises no Uptime Kuma alert
     - name: Open an Uptime Kuma maintenance window
-      ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+      ansible.builtin.include_tasks: tasks/kuma_window.yaml
       vars:
-        plex_window_state: present
+        backup_window_state: present
+        backup_window_service: Plex
+        backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
 
     # Plex is only stopped inside this block, so the rescue and cleanup below always run around it
     - name: Copy Plex data, archive it and hand it to the runner
@@ -107,9 +109,11 @@
 
         # Plex is back, so alerting resumes now rather than when the window expires
         - name: Close the Uptime Kuma maintenance window
-          ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+          ansible.builtin.include_tasks: tasks/kuma_window.yaml
           vars:
-            plex_window_state: absent
+            backup_window_state: absent
+            backup_window_service: Plex
+            backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
 
         # Preferences.xml holds the Plex account token, so the archive is readable only by root
         - name: Create the archive from the copied data
@@ -165,9 +169,11 @@
 
         # Harmless if it was already closed
         - name: Close the Uptime Kuma maintenance window after a failure
-          ansible.builtin.include_tasks: tasks/plex_kuma_window.yaml
+          ansible.builtin.include_tasks: tasks/kuma_window.yaml
           vars:
-            plex_window_state: absent
+            backup_window_state: absent
+            backup_window_service: Plex
+            backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
 
         # Recorded rather than raised here, so the runner's play still clears the relay folder; that play fails the run
         - name: Record the failure

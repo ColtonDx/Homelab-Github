@@ -12,6 +12,8 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 | Docker volumes | DVBMv3, for every container with a `Backup` label ([docker/dvbm.md](docker/dvbm.md)) | DVBMv3's own storage | DVBMv3 |
 | Proxmox VMs | vzdump jobs set by `ansible/playbooks/proxmox/tasks/backup.yaml` (inventory `proxmox_backup`) | The `proxmox_backup` storage | No |
 
+A backup that stops a service opens an Uptime Kuma maintenance window for that host's monitors first and closes it once the service is back (also on failure), with `ansible/playbooks/backups/tasks/kuma_window.yaml`; Plex does this today.
+
 The backup server snapshots and replicates the backups dataset, so older copies come from its snapshots, not from the hosts (each host keeps only its newest few).
 
 ## The encryption key
