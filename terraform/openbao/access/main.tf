@@ -93,6 +93,16 @@ resource "vault_mount" "kv" {
   description = "Secrets, one folder per tier"
 }
 
+# Secrets only people use (restore passwords, recovery codes); no tier policy names this mount, so only the admin policy reads it
+resource "vault_mount" "admin_kv" {
+  count = var.enabled ? 1 : 0
+
+  path        = var.admin_kv_mount
+  type        = "kv"
+  options     = { version = "2" }
+  description = "Secrets for people only; no automation reads these"
+}
+
 # The store was first made by hand; adopts it instead of creating a second one. Remove once applied
 import {
   for_each = var.enabled ? toset([var.kv_mount]) : toset([])

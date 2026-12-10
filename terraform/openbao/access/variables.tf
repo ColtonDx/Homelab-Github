@@ -22,6 +22,12 @@ variable "kv_mount" {
   default     = "secret"
 }
 
+variable "admin_kv_mount" {
+  type        = string
+  description = "KV version 2 mount for secrets only people use; no tier policy can read it"
+  default     = "admin"
+}
+
 variable "approle_mount" {
   type        = string
   description = "Path of the AppRole auth mount for the automation runners"
