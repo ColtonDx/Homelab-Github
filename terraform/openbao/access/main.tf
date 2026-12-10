@@ -103,6 +103,13 @@ resource "vault_mount" "admin_kv" {
   description = "Secrets for people only; no automation reads these"
 }
 
+# The people-only store was also made by hand; adopted the same way. Remove once applied
+import {
+  for_each = var.enabled ? toset([var.admin_kv_mount]) : toset([])
+  to       = vault_mount.admin_kv[0]
+  id       = each.value
+}
+
 # The store was first made by hand; adopts it instead of creating a second one. Remove once applied
 import {
   for_each = var.enabled ? toset([var.kv_mount]) : toset([])
