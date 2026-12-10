@@ -39,10 +39,10 @@
     # The Cloudflare credentials for the certificate's DNS challenge, read from the Vault the job is connected to
     vault_secrets:
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_API
+        field: "{{ vault_cloudflare_token_field | default('CF_API') }}"
         var: cloudflare_api_token
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_EMAIL
+        field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}"
         var: acme_email
     # Every other member of the group is a join target, so any one of them can be the leader; reject keeps the group's order so the file stays the same between runs
     openbao_config: |

@@ -1,7 +1,7 @@
 ---
 # Uses Proxmox's own ACME client with the Cloudflare DNS plugin: one Let's Encrypt account and plugin for the cluster, then each node's domain and certificate
 # Proxmox renews the certificate itself from its daily job, so a certificate is only ordered here when the current one is missing, not Let's Encrypt, or for another name
-# Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; Vault: CF_API and CF_EMAIL at cloudflare (vault_cloudflare_path renames it)
+# Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; Vault: CF_API and CF_EMAIL at cloudflare (vault_cloudflare_path renames the path, vault_cloudflare_token_field and vault_cloudflare_email_field the fields)
 # Inventory: proxmox_domain, or proxmox_acme_domain per node; optional proxmox_acme with account (default), plugin (cloudflare) and directory (Let's Encrypt production)
 
 # Nothing to do without a name to put on the certificate
@@ -21,8 +21,8 @@
     - name: List the Cloudflare credentials
       ansible.builtin.set_fact:
         vault_secrets:
-          - { path: "{{ vault_cloudflare_path | default('cloudflare') }}", field: CF_API, var: cloudflare_api_token }
-          - { path: "{{ vault_cloudflare_path | default('cloudflare') }}", field: CF_EMAIL, var: acme_email }
+          - { path: "{{ vault_cloudflare_path | default('cloudflare') }}", field: "{{ vault_cloudflare_token_field | default('CF_API') }}", var: cloudflare_api_token }
+          - { path: "{{ vault_cloudflare_path | default('cloudflare') }}", field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}", var: acme_email }
       no_log: true
       run_once: true
 

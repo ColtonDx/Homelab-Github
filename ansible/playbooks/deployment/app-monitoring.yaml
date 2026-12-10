@@ -61,10 +61,10 @@
         var: monitoring_server_read_password
     monitoring_acme_secrets:
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_API
+        field: "{{ vault_cloudflare_token_field | default('CF_API') }}"
         var: cloudflare_api_token
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_EMAIL
+        field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}"
         var: acme_email
     monitoring_tls_dir: "{{ monitoring_server_tls_dir | default(monitoring_dir ~ '/tls') }}"
     monitoring_dir: "{{ monitoring_server_dir | default('/opt/monitoring') }}"
