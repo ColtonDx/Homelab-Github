@@ -1,29 +1,63 @@
 #!/bin/sh
-# Managed by Ansible (role openbao_agent): enrols one tier on this runner, run as root by an OpenBao admin. Usage: openbao-agent-enrol <tier>
-# Asks for the tier's role ID and a response-wrapped secret ID (bao write -wrap-ttl=10m -f auth/{{ openbao_agent_approle_mount }}/role/<tier>/secret-id),
-# so the secret ID itself never appears on a screen; a wrapping token works once, so a copy seen by anyone else is useless after this
+# Managed by Ansible (role openbao_agent): enrols tiers on this runner, run as root by an OpenBao admin.
+# openbao-agent-enrol <tier>: asks for the tier's role ID and a response-wrapped secret ID
+#   (bao write -wrap-ttl=10m -f auth/{{ openbao_agent_approle_mount }}/role/<tier>/secret-id), so the secret ID never appears on a screen.
+# openbao-agent-enrol --all: enrols every tier with the admin token in BAO_TOKEN (sudo --preserve-env=BAO_TOKEN);
+#   the secret IDs are made here and go straight to their files, and each tier's previous secret ID is destroyed
 set -eu
-tier="${1:-}"
-case "$tier" in
+mount="auth/{{ openbao_agent_approle_mount }}"
+tiers="{{ openbao_agent_tiers | dictsort | map('first') | join(' ') }}"
+umask 077
+
+port_of() {
+  case "$1" in
 {% for tier, port in openbao_agent_tiers | dictsort %}
-  {{ tier }}) port={{ port }} ;;
+    {{ tier }}) echo {{ port }} ;;
 {% endfor %}
-  *) echo "Usage: $0 <tier>; tiers: {{ openbao_agent_tiers | dictsort | map('first') | join(' ') }}" >&2; exit 2 ;;
-esac
-dir="{{ openbao_agent_config_dir }}/$tier"
+    *) return 1 ;;
+  esac
+}
+
+# Writes one tier's IDs, starts its agent and timer, and shows the token's policies (never the token) to prove the login
+save_and_start() {
+  tier="$1" role_id="$2" secret_id="$3" accessor="$4"
+  dir="{{ openbao_agent_config_dir }}/$tier"
+  printf '%s' "$role_id" > "$dir/role_id"
+  printf '%s' "$secret_id" > "$dir/secret_id"
+  printf '%s' "$accessor" > "$dir/secret_id_accessor"
+  chown {{ openbao_agent_user }}:{{ openbao_agent_user }} "$dir/role_id" "$dir/secret_id" "$dir/secret_id_accessor"
+  systemctl enable --now "openbao-agent@$tier.service" "openbao-agent-rotate@$tier.timer"
+  systemctl restart "openbao-agent@$tier.service"
+  sleep 3
+  printf '%s: ' "$tier"
+  BAO_ADDR="http://127.0.0.1:$(port_of "$tier")" BAO_TOKEN=agent bao token lookup -format=json | jq -c '{policies: .data.policies, ttl: .data.ttl}'
+}
+
+export BAO_ADDR="{{ openbao_agent_address }}"
+if [ "${1:-}" = "--all" ]; then
+  [ -n "${BAO_TOKEN:-}" ] || { echo "Set BAO_TOKEN to an admin token and run with sudo --preserve-env=BAO_TOKEN" >&2; exit 2; }
+  for tier in $tiers; do
+    dir="{{ openbao_agent_config_dir }}/$tier"
+    old_accessor=$(cat "$dir/secret_id_accessor" 2>/dev/null || true)
+    role_id=$(bao read -field=role_id "$mount/role/$tier/role-id")
+    out=$(bao write -format=json -f "$mount/role/$tier/secret-id")
+    secret_id=$(printf '%s' "$out" | jq -er .data.secret_id)
+    accessor=$(printf '%s' "$out" | jq -er .data.secret_id_accessor)
+    save_and_start "$tier" "$role_id" "$secret_id" "$accessor"
+    if [ -n "$old_accessor" ]; then
+      bao write "$mount/role/$tier/secret-id-accessor/destroy" secret_id_accessor="$old_accessor" >/dev/null 2>&1 \
+        || echo "  (previous $tier secret ID was not found under this role; nothing destroyed)"
+    fi
+  done
+  exit 0
+fi
+
+tier="${1:-}"
+port_of "$tier" >/dev/null || { echo "Usage: $0 <tier> | --all; tiers: $tiers" >&2; exit 2; }
 printf 'Role ID for %s: ' "$tier"; read -r role_id
 printf 'Wrapping token (hidden): '; stty -echo; read -r wrap; stty echo; echo
-umask 077
-out=$(BAO_ADDR="{{ openbao_agent_address }}" BAO_TOKEN="$wrap" bao unwrap -format=json)
+out=$(BAO_TOKEN="$wrap" bao unwrap -format=json)
 unset wrap
 secret_id=$(printf '%s' "$out" | jq -er .data.secret_id)
 accessor=$(printf '%s' "$out" | jq -er .data.secret_id_accessor)
-printf '%s' "$role_id" > "$dir/role_id"
-printf '%s' "$secret_id" > "$dir/secret_id"
-printf '%s' "$accessor" > "$dir/secret_id_accessor"
-chown {{ openbao_agent_user }}:{{ openbao_agent_user }} "$dir/role_id" "$dir/secret_id" "$dir/secret_id_accessor"
-systemctl enable --now "openbao-agent@$tier.service" "openbao-agent-rotate@$tier.timer"
-systemctl restart "openbao-agent@$tier.service"
-# Proves the agent logged in: shows the token's policies, never the token
-sleep 3
-BAO_ADDR="http://127.0.0.1:$port" BAO_TOKEN=agent bao token lookup -format=json | jq -c '{policies: .data.policies, ttl: .data.ttl}'
+save_and_start "$tier" "$role_id" "$secret_id" "$accessor"
