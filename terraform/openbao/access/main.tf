@@ -83,6 +83,23 @@ resource "vault_policy" "admin" {
     EOT
 }
 
+# The KV version 2 store the tier policies read from, one folder per tier
+resource "vault_mount" "kv" {
+  count = var.enabled ? 1 : 0
+
+  path        = var.kv_mount
+  type        = "kv"
+  options     = { version = "2" }
+  description = "Secrets, one folder per tier"
+}
+
+# The store was first made by hand; adopts it instead of creating a second one. Remove once applied
+import {
+  for_each = var.enabled ? toset([var.kv_mount]) : toset([])
+  to       = vault_mount.kv[0]
+  id       = each.value
+}
+
 # Its own AppRole mount, so the tiers never share or clash with a hand-made one
 # Username and password logins for people; users and passwords are made by hand, so no password reaches the code or the state
 resource "vault_auth_backend" "userpass" {
