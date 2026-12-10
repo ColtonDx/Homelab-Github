@@ -141,6 +141,8 @@
     status_code: 200
     validate_certs: "{{ portainer_validate_certs }}"
   register: portainer_endpoints
+  # Read-only, so check mode runs it too and the steps after it have real data
+  check_mode: false
 
 # Empty when no environment has that name, which the next task reports
 - name: Resolve the environment ID from its name
@@ -167,6 +169,8 @@
     status_code: 200
     validate_certs: "{{ portainer_validate_certs }}"
   register: portainer_stacks
+  # Read-only, so check mode runs it too and the steps after it have real data
+  check_mode: false
 
 # Empty when the stack has not been deployed to this environment yet
 - name: Find the stack by name and environment
