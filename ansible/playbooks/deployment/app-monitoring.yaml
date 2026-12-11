@@ -7,7 +7,8 @@
 # OPNsense metrics: set monitoring_server_opnsense_address; needs grafana/API_KEY and grafana/API_SECRET (a read-only API user) at opnsense
 # GeoIP for firewall logs: set monitoring_server_geoip; needs MAXMIND_ACCOUNT_ID and MAXMIND_LICENSE_KEY at maxmind
 # Plex sessions: set monitoring_server_plex_url; needs the server owner's PLEX_TOKEN at plex (vault_plex_path renames it)
-# Extra scrape jobs (monitoring_server_scrape_jobs) can name a bearer token by vault_path and vault_field
+# Extra scrape jobs (monitoring_server_scrape_jobs) can name a bearer token by vault_path and vault_field; vault_scrape_prefix (e.g. monitoring/) goes in front of each path
+# vault_grafana_proxmox_path and vault_grafana_opnsense_path move Grafana's own Proxmox and OPNsense keys away from the general proxmox/opnsense paths
 # HTTPS: set monitoring_server_grafana_domain and this issues Grafana's certificate with ACME, which also needs CF_API and CF_EMAIL at cloudflare
 - name: Install the monitoring stack
   hosts: "{{ target_hosts | default('monitoring_servers') }}"
@@ -25,18 +26,18 @@
          + (monitoring_plex_secrets if monitoring_server_plex_url | default('') | length > 0 else [])
          + monitoring_scrape_secrets | default([]) }}
     monitoring_pve_secrets:
-      - path: "{{ vault_proxmox_path | default('proxmox') }}"
+      - path: "{{ vault_grafana_proxmox_path | default(vault_proxmox_path | default('proxmox')) }}"
         field: PROXMOX_GRAFANA_TOKEN_ID
         var: monitoring_server_pve_token_id
-      - path: "{{ vault_proxmox_path | default('proxmox') }}"
+      - path: "{{ vault_grafana_proxmox_path | default(vault_proxmox_path | default('proxmox')) }}"
         field: PROXMOX_GRAFANA_TOKEN_SECRET
         var: monitoring_server_pve_token_secret
     # A separate read-only OPNsense API user for the exporter, not the automation user
     monitoring_opnsense_secrets:
-      - path: "{{ vault_opnsense_path | default('opnsense') }}"
+      - path: "{{ vault_grafana_opnsense_path | default(vault_opnsense_path | default('opnsense')) }}"
         field: grafana/API_KEY
         var: monitoring_server_opnsense_api_key
-      - path: "{{ vault_opnsense_path | default('opnsense') }}"
+      - path: "{{ vault_grafana_opnsense_path | default(vault_opnsense_path | default('opnsense')) }}"
         field: grafana/API_SECRET
         var: monitoring_server_opnsense_api_secret
     monitoring_maxmind_secrets:
@@ -80,7 +81,7 @@
     # Scrape jobs that name a Vault token add it to the secrets loaded below, as monitoring_scrape_token_<job name>
     - name: List the scrape job tokens to load
       ansible.builtin.set_fact:
-        monitoring_scrape_secrets: "{{ monitoring_scrape_secrets | default([]) + [{'path': item.vault_path, 'field': item.vault_field, 'var': 'monitoring_scrape_token_' ~ item.name}] }}"
+        monitoring_scrape_secrets: "{{ monitoring_scrape_secrets | default([]) + [{'path': vault_scrape_prefix | default('') ~ item.vault_path, 'field': item.vault_field, 'var': 'monitoring_scrape_token_' ~ item.name}] }}"
       loop: "{{ monitoring_server_scrape_jobs | default([]) | selectattr('vault_path', 'defined') | list }}"
       loop_control:
         label: "{{ item.name }}"
