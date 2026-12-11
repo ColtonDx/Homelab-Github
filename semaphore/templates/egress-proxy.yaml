@@ -1,0 +1,21 @@
+---
+# Semaphore task template Egress | Proxy; see docs/semaphore/templates.md for the project resources it names
+# Run check mode first; a client whose Docker proxy setting changes restarts Docker and its containers
+name: Egress | Proxy
+description: Updates the outbound proxy's firewall and per-client lists, then points the clients at it
+view: Proxmox
+app: ansible
+playbook: ansible/playbooks/deployment/egress-proxy.yaml
+repository: Github-Homelab
+inventory: Gitlab Ansible Inventory
+# A task may run another branch, for check-mode runs of a PR before merge; real runs use main
+allow_override_branch_in_task: true
+environments:
+  - Empty
+survey_vars:
+  - name: egress_clients
+    title: Clients
+    description: A client host or group from the inventory; the proxy itself is always updated
+    type: string
+    required: true
+    default_value: egress_proxy_clients

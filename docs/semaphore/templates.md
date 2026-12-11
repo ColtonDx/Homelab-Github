@@ -47,6 +47,7 @@ Optional: `NETBOX_URL` is the fallback when the inventory has no `netbox_url`, f
 | Proxmox \| Update Nodes | Proxmox | [proxmox-update-nodes.yaml](../../semaphore/templates/proxmox-update-nodes.yaml) | `ansible/playbooks/proxmox/update-proxmox.yaml` |
 | Terraform \| Project Runner | Proxmox | [terraform-project-runner.yaml](../../semaphore/templates/terraform-project-runner.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
 | OpenBao \| Access | Proxmox | [openbao-access.yaml](../../semaphore/templates/openbao-access.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
+| Egress \| Proxy | Proxmox | [egress-proxy.yaml](../../semaphore/templates/egress-proxy.yaml) | `ansible/playbooks/deployment/egress-proxy.yaml` |
 | Netbox \| Seed | Netbox | [netbox-seed.yaml](../../semaphore/templates/netbox-seed.yaml) | `ansible/playbooks/netbox/seed.yaml` |
 | Netbox \| Sync | Netbox | [netbox-sync.yaml](../../semaphore/templates/netbox-sync.yaml) | `ansible/playbooks/netbox/sync-netbox.yaml` |
 | Backup \| DVBM Job | Backups | [backup-dvbm-job.yaml](../../semaphore/templates/backup-dvbm-job.yaml) | `ansible/playbooks/backups/dvbm-backup.yaml` |
