@@ -129,17 +129,19 @@
     # A custom certificate lives in pveproxy-ssl.pem; without one Proxmox serves its own self-signed certificate
     - name: Check the served certificate
       ansible.builtin.set_fact:
+        proxmox_has_custom_cert: "{{ current != {} }}"
         proxmox_needs_cert: >-
           {{ current == {}
-             or 'Let\'s Encrypt' not in current.issuer | default('')
+             or "Let's Encrypt" not in current.issuer | default('')
              or proxmox_acme_cert_domain not in current.san | default([]) }}
       vars:
         current: "{{ proxmox_certs.stdout | from_json | selectattr('filename', 'equalto', 'pveproxy-ssl.pem') | first | default({}) }}"
 
-    # Validates through Cloudflare DNS, then installs the certificate and restarts the web UI, so the page blinks once
+    # Validates through Cloudflare DNS, then installs the certificate and restarts the web UI, so the page blinks once;
+    # --force replaces an existing custom certificate (wrong name or issuer), which Proxmox otherwise refuses
     - name: Order the node's certificate
       ansible.builtin.command:
-        argv: [pvenode, acme, cert, order]
+        argv: "{{ ['pvenode', 'acme', 'cert', 'order'] + (['--force'] if proxmox_has_custom_cert | bool else []) }}"
       when: proxmox_needs_cert | bool
       register: proxmox_cert_order
 
