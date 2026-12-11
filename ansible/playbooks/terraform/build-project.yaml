@@ -473,4 +473,3 @@
       {{ (hostvars['localhost'].tf_install_hosts | default('', true) ~ ':&monitoring_clients')
          if tf_monitoring | default(true) | bool and hostvars['localhost'].tf_install_hosts | default('') | length > 0
          else 'localhost:!localhost' }}
-
