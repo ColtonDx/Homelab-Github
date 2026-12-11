@@ -7,7 +7,8 @@
 # It then records each VM in NetBox: the VM in sources.yaml's netbox_cluster, its eth0 and MAC, and its address with a DNS name (tf_netbox=false skips it)
 # It then waits for the VM and runs the install playbook named by sources.yaml's install entry, which then runs its own TLS; tf_install=false skips that
 # Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; GARAGE_URL (or garage_url) for the s3 backend; NETBOX_URL only when a lookup needs NetBox
-# Vault: GARAGE_ACCESS_KEY and GARAGE_SECRET_KEY at garage for the s3 backend (vault_garage_path renames it), NETBOX_TOKEN at netbox when a lookup runs
+# Vault: GARAGE_ACCESS_KEY and GARAGE_SECRET_KEY at garage for the s3 backend (vault_garage_path renames it), NETBOX_TOKEN at netbox when a lookup runs;
+# vault_path_map remaps the paths sources.yaml names
 - name: Build a Terraform project
   hosts: localhost
   connection: local
@@ -91,10 +92,16 @@
       loop_control:
         label: "{{ item | basename }}"
 
-    # Secrets an override supplies are not fetched, so a bootstrap run can work without them in Vault
+    # Secrets an override supplies are not fetched, so a bootstrap run can work without them in Vault.
+    # vault_path_map (old path: new path, e.g. set per Semaphore environment) moves sources.yaml's paths without editing every project
     - name: List the secrets to fetch
       ansible.builtin.set_fact:
-        tf_secret_entries: "{{ tf_sources.vault | default([]) | rejectattr('var', 'in', tf_overrides.keys() | list) | list }}"
+        tf_secret_entries: >-
+          {%- set entries = [] -%}
+          {%- for entry in tf_sources.vault | default([]) | rejectattr('var', 'in', tf_overrides.keys() | list) -%}
+          {%- set _ = entries.append(entry | combine({'path': (vault_path_map | default({})).get(entry.path, entry.path)})) -%}
+          {%- endfor -%}
+          {{ entries }}
         tf_backend_entries: >-
           {{ [{'path': vault_garage_path | default('garage'), 'field': 'GARAGE_ACCESS_KEY', 'var': 'tf_garage_access_key'},
               {'path': vault_garage_path | default('garage'), 'field': 'GARAGE_SECRET_KEY', 'var': 'tf_garage_secret_key'}]
