@@ -2,6 +2,7 @@
 # Plans or applies any Terraform project, filling its variables from overrides, the inventory, NetBox and Vault as its sources.yaml describes
 # Required: tf_project, the project folder relative to the repo root (e.g. terraform/proxmox/gitlab); optional tf_action (plan, default, apply, or install to rerun only the install playbook without Terraform)
 # Optional: tf_vars, a dict that overrides any variable; tf_backend=local to run on local state when Garage is not available yet
+# Optional: tf_vault_token, an admin token typed in at run time (a secret survey field), used as the project's vault_token instead of Vault's copy
 # Inventory: sources.yaml's host (one VM) or group (a cluster) supplies values from terraform_defaults, ansible_host and each host's terraform dict
 # Optional: tf_migrate_state=true on an s3 run copies state left by a local run into Garage
 # It then records each VM in NetBox: the VM in sources.yaml's netbox_cluster, its eth0 and MAC, and its address with a DNS name (tf_netbox=false skips it)
@@ -17,7 +18,8 @@
   vars:
     tf_action_resolved: "{{ tf_action | default('plan') }}"
     tf_backend_resolved: "{{ tf_backend | default('s3') }}"
-    tf_overrides: "{{ tf_vars | default({}) }}"
+    tf_overrides: >-
+      {{ tf_vars | default({}) | combine({'vault_token': tf_vault_token} if tf_vault_token | default('') | length > 0 else {}) }}
 
   tasks:
     # Stop before anything runs when the project or the action is not usable

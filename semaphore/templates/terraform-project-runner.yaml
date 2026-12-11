@@ -9,7 +9,7 @@ repository: Github-Homelab
 inventory: Gitlab Ansible Inventory
 # Always runs main: this template reaches every host or the hypervisors, so a task may not pick another branch
 environments:
-  - Hashicorp Secrets
+  - OpenBao | infra
 survey_vars:
   - name: tf_project
     title: Project
@@ -47,6 +47,8 @@ survey_vars:
         value: terraform/proxmox/gametable
       - name: Old Vaultwarden VM
         value: terraform/proxmox/vaultwarden-old
+      - name: Frigate VM
+        value: terraform/proxmox/frigate
   - name: tf_action
     title: Action
     description: plan reviews, apply builds then installs, install reruns only the install playbook
