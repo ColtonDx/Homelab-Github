@@ -1,0 +1,19 @@
+---
+# Applies an outbound-proxy change end to end: the proxy's firewall (which clients may reach it) and Squid's per-client lists,
+# then the clients' own proxy settings. Run it after any change to egress_proxy_policies, egress_proxy_clients or egress_proxy_mode
+# Optional: egress_clients, a host or group pattern for the client step (default egress_proxy_clients, every client)
+
+- name: Open the proxy to its clients
+  ansible.builtin.import_playbook: host-firewall.yaml
+  vars:
+    target_hosts: egress_proxies
+
+- name: Update the proxy's lists
+  ansible.builtin.import_playbook: app-egress-proxy.yaml
+  vars:
+    target_hosts: egress_proxies
+
+- name: Point the clients at the proxy
+  ansible.builtin.import_playbook: host-egress-proxy-client.yaml
+  vars:
+    target_hosts: "{{ egress_clients | default('egress_proxy_clients') }}"
