@@ -41,17 +41,27 @@
   changed_when: false
   check_mode: false
 
-# Every guest gets its start attempt even if one fails; failures are reported together below
+# Every guest gets its start attempt even if one fails; failures are reported together below.
+# An HA-managed guest is started through HA whenever HA wants it stopped, even if it still runs: a shutdown HA queued
+# earlier would otherwise finish later and leave it off
 - name: Start the guests
   ansible.builtin.command:
-    argv: ["{{ 'qm' if item.item.type == 'qemu' else 'pct' }}", start, "{{ item.item.vmid }}"]
+    argv: >-
+      {{ ['ha-manager', 'set', ('vm:' if item.item.type == 'qemu' else 'ct:') ~ item.item.vmid, '--state', 'started']
+         if proxmox_guest_ha.managed | default(0) | int == 1
+         else [('qm' if item.item.type == 'qemu' else 'pct'), 'start', item.item.vmid | string] }}
   loop: "{{ proxmox_to_start_status.results }}"
   loop_control:
     label: "{{ item.item.name | default(item.item.vmid) }}"
+  vars:
+    proxmox_guest_ha: "{{ (item.stdout | from_json).ha | default({}) }}"
   register: proxmox_start_results
   changed_when: proxmox_start_results.rc == 0
   failed_when: false
-  when: (item.stdout | from_json).status != 'running'
+  when: >-
+    (proxmox_guest_ha.state | default('') != 'started')
+    if proxmox_guest_ha.managed | default(0) | int == 1
+    else ((item.stdout | from_json).status != 'running')
 
 - name: Note the guests that did not start
   ansible.builtin.set_fact:

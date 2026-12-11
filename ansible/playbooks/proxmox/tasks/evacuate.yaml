@@ -202,16 +202,22 @@
   changed_when: true
   failed_when: false
 
-# Proxmox's own state decides, not the shutdown command's exit code
-- name: Read the status of the guests that stay
+# Proxmox's own state decides, not the shutdown command's exit code; for an HA-managed guest the shutdown only queues a
+# request with HA and returns at once, so each guest gets up to the shutdown timeout (plus a margin) to reach stopped
+- name: Wait for the guests that stay to stop
   ansible.builtin.command:
     argv: [pvesh, get, "/nodes/{{ proxmox_node }}/{{ item.type }}/{{ item.vmid }}/status/current", --output-format, json]
   loop: "{{ proxmox_stayed }}"
   loop_control:
     label: "{{ item.name | default(item.vmid) }}"
   register: proxmox_stayed_after
+  until: proxmox_stayed_after.stdout is not search('"status"\\s*:\\s*"running"')
+  retries: "{{ ((proxmox_shutdown_timeout | default(300) | int) + 60) // 10 }}"
+  delay: 10
   changed_when: false
+  failed_when: false
   check_mode: false
+  when: not ansible_check_mode
 
 # Without force-stop, a guest still running stops the run here, before the upgrade; the guests already shut down are restarted
 - name: Require the guests that stay to be stopped
