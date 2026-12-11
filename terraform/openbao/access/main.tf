@@ -160,3 +160,41 @@ moved {
   from = vault_auth_backend.approle
   to   = vault_auth_backend.approle[0]
 }
+
+# SSH certificate signer: OpenBao makes and keeps the CA's private key, so only the public key reaches the state
+resource "vault_mount" "ssh" {
+  count = var.enabled && length(var.ssh_cert_roles) > 0 ? 1 : 0
+
+  path        = var.ssh_mount
+  type        = "ssh"
+  description = "Short-lived SSH user certificates for automation accounts"
+}
+
+resource "vault_ssh_secret_backend_ca" "ssh" {
+  count = length(vault_mount.ssh)
+
+  backend              = vault_mount.ssh[0].path
+  generate_signing_key = true
+  key_type             = "ed25519"
+}
+
+# One role per automation account: user certificates for that account only, from the runner's address, with no extensions
+resource "vault_ssh_secret_backend_role" "ssh" {
+  for_each = length(vault_mount.ssh) > 0 ? var.ssh_cert_roles : {}
+
+  backend                  = vault_mount.ssh[0].path
+  name                     = each.key
+  key_type                 = "ca"
+  allow_user_certificates  = true
+  allow_host_certificates  = false
+  allowed_users            = each.value.user
+  default_user             = each.value.user
+  allowed_extensions       = ""
+  default_extensions       = {}
+  allowed_critical_options = ""
+  default_critical_options = { "source-address" = join(",", each.value.cidrs) }
+  ttl                      = each.value.ttl
+  max_ttl                  = each.value.max_ttl
+
+  depends_on = [vault_ssh_secret_backend_ca.ssh]
+}
