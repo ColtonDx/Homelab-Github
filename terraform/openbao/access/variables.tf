@@ -72,3 +72,23 @@ variable "secret_id_ttl" {
   description = "Lifetime of a secret ID in seconds; the runner replaces its own well before this"
   default     = 2592000
 }
+
+variable "ssh_mount" {
+  type        = string
+  description = "Path of the SSH certificate signer mount"
+  default     = "ssh-client-signer"
+}
+
+variable "ssh_cert_roles" {
+  type = map(object({
+    # The one account a certificate may log in as
+    user = string
+    # Addresses (CIDR) a certificate works from, written into it as source-address
+    cidrs = list(string)
+    # Certificate lifetime and the most a caller may ask for, in seconds or with a unit (30m)
+    ttl     = optional(string, "30m")
+    max_ttl = optional(string, "1h")
+  }))
+  description = "SSH signing roles by name; empty means no signer"
+  default     = {}
+}
