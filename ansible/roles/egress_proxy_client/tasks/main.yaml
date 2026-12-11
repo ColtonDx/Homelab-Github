@@ -15,7 +15,7 @@
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/80egress-proxy
     content: |
-      // {{ ansible_managed }}
+      // Managed by Ansible (egress_proxy_client role)
       Acquire::http::Proxy "{{ egress_proxy_client_url }}";
       Acquire::https::Proxy "{{ egress_proxy_client_url }}";
     owner: root
