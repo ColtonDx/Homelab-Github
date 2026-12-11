@@ -11,10 +11,13 @@
     quiet: true
   loop: "{{ egress_proxy_client_hosts }}"
 
+# The package lists are refreshed first: a VM fresh from its template still has the template's lists, which can name builds Debian has replaced
 - name: Install Squid
-  ansible.builtin.package:
+  ansible.builtin.apt:
     name: squid
     state: present
+    update_cache: true
+    cache_valid_time: 3600
 
 # The whole configuration is managed, so nothing from the package's defaults opens extra access; checked by Squid before it is put in place
 - name: Write the proxy configuration
