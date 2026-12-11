@@ -63,10 +63,12 @@
     if proxmox_guest_ha.managed | default(0) | int == 1
     else ((item.stdout | from_json).status != 'running')
 
+# A guest that start-on-boot brought up after its status was read counts as started
 - name: Note the guests that did not start
   ansible.builtin.set_fact:
     proxmox_start_failed: >-
       {{ proxmox_start_results.results | selectattr('rc', 'defined') | rejectattr('rc', 'equalto', 0)
+         | rejectattr('stderr', 'search', 'already running')
          | map(attribute='item.item') | map(attribute='name', default='') | list }}
 
 # The record goes once nothing is left to start, so the next recovery run finds nothing
