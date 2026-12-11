@@ -7,6 +7,7 @@
 # Optional: tf_migrate_state=true on an s3 run copies state left by a local run into Garage
 # It then records each VM in NetBox: the VM in sources.yaml's netbox_cluster, its eth0 and MAC, and its address with a DNS name (tf_netbox=false skips it)
 # It then waits for the VM and runs the install playbook named by sources.yaml's install entry, which then runs its own TLS; tf_install=false skips that
+# Last, a VM in monitoring_clients gets the monitoring agent (deployment/monitoring-client.yaml); tf_monitoring=false skips it
 # Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; GARAGE_URL (or garage_url) for the s3 backend; NETBOX_URL only when a lookup needs NetBox
 # Vault: GARAGE_ACCESS_KEY and GARAGE_SECRET_KEY at garage for the s3 backend (vault_garage_path renames it), NETBOX_TOKEN at netbox when a lookup runs;
 # vault_path_map remaps the paths sources.yaml names
@@ -463,3 +464,12 @@
                        | default('', true) | from_yaml or {}).install.playbook | default('ansible/playbooks/terraform/no-install.yaml')) %}{{
        install if install is abs else root ~ install }}
   when: hostvars['localhost'].tf_install_hosts | default('') | length > 0
+
+# Every built VM that is in monitoring_clients also gets the monitoring agent, so it is watched from its first boot; tf_monitoring=false skips it
+- name: Ship the VM's metrics and logs
+  ansible.builtin.import_playbook: ../deployment/monitoring-client.yaml
+  vars:
+    target_hosts: >-
+      {{ (hostvars['localhost'].tf_install_hosts | default('', true) ~ ':&monitoring_clients')
+         if tf_monitoring | default(true) | bool and hostvars['localhost'].tf_install_hosts | default('') | length > 0
+         else 'localhost:!localhost' }}
