@@ -188,10 +188,12 @@
             patterns: "{{ temp_part_prefix | basename }}*"
           register: plex_leftover_parts
 
+        # No diff: it would list every file in the Plex copy and slow the run to a crawl
         - name: Clean up temporary files
           ansible.builtin.file:
             path: "{{ item }}"
             state: absent
+          diff: false
           loop: "{{ [temp_dir, temp_archive, temp_encrypted] + plex_leftover_parts.files | map(attribute='path') | list }}"
 
 # Reports a failure on the Plex side and clears the runner's relay folder either way
