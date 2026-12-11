@@ -5,7 +5,6 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 | What | Made by | Lands in | Encrypted |
 |---|---|---|---|
 | GitLab data and configuration | Backup \| Gitlab (`ansible/playbooks/backups/gitlab-backup.yaml`) | `<backup_push_root>/Gitlab` | age |
-| Vault data, configuration and TLS files | Backup \| Vault (`ansible/playbooks/backups/vault-backup.yaml`) | `<backup_push_root>/Hashicorp` | age |
 | OpenBao cluster (Raft snapshot) | Backup \| OpenBao (`ansible/playbooks/backups/openbao-backup.yaml`), from the runner | `<backup_push_root>/OpenBao` | age; restoring also needs the seal key (kept offline, never with these backups) |
 | OPNsense configuration | Backup \| OPNsense (`ansible/playbooks/backups/opnsense-backup.yaml`) | `<backup_push_root>/Opnsense` | age |
 | Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner in parts | `<backup_push_root>/Plex` | age |
