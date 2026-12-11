@@ -14,6 +14,7 @@ Each template names these by their Semaphore name. Create them first when rebuil
 | Repository | Proxmox PACT Github | [Proxmox-P.A.C.T.](https://github.com/ColtonDx/Proxmox-P.A.C.T.), which builds the VM templates the Terraform projects clone |
 | Inventory | Gitlab Ansible Inventory | The private inventory repo's `inventory/` folder, type File |
 | Environment | Hashicorp Secrets | Vault access and service URLs, listed below |
+| Environment | OpenBao \| infra | The same variables for the infra tier, with `VAULT_ADDR` on the runner's local OpenBao agent |
 | Environment | Proxmox-PACT-Variables | Variables for the PACT build script; see that repo for what it reads |
 | Environment | Empty | No variables, for jobs that need nothing from Vault |
 | View | Proxmox, Kubernetes, Netbox, Backups | Tabs that group the templates; templates with no view show under All |
@@ -45,6 +46,7 @@ Optional: `NETBOX_URL` is the fallback when the inventory has no `netbox_url`, f
 | Proxmox \| Terraform - Delete PVE VM | Proxmox | [proxmox-terraform-delete-pve-vm.yaml](../../semaphore/templates/proxmox-terraform-delete-pve-vm.yaml) | `ansible/playbooks/terraform-adhoc-vm/delete-vm.yaml` |
 | Proxmox \| Update Nodes | Proxmox | [proxmox-update-nodes.yaml](../../semaphore/templates/proxmox-update-nodes.yaml) | `ansible/playbooks/proxmox/update-proxmox.yaml` |
 | Terraform \| Project Runner | Proxmox | [terraform-project-runner.yaml](../../semaphore/templates/terraform-project-runner.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
+| OpenBao \| Access | Proxmox | [openbao-access.yaml](../../semaphore/templates/openbao-access.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
 | Netbox \| Seed | Netbox | [netbox-seed.yaml](../../semaphore/templates/netbox-seed.yaml) | `ansible/playbooks/netbox/seed.yaml` |
 | Netbox \| Sync | Netbox | [netbox-sync.yaml](../../semaphore/templates/netbox-sync.yaml) | `ansible/playbooks/netbox/sync-netbox.yaml` |
 | Backup \| DVBM Job | Backups | [backup-dvbm-job.yaml](../../semaphore/templates/backup-dvbm-job.yaml) | `ansible/playbooks/backups/dvbm-backup.yaml` |
