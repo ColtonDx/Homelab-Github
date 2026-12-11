@@ -54,7 +54,33 @@
     - not (proxmox_has_updates | bool)
     - not (proxmox_will_reboot | bool)
 
-# The login certificate is signed once per run; a node that starts with too little of it left could lose the login mid-reboot
+# The login certificate is short-lived and a full run can outlast it, so each node that will reboot gets a fresh one first,
+# signed for the same throwaway key; ssh reads the new certificate at the next login (after the reboot)
+- name: Renew the login certificate for this node
+  when:
+    - proxmox_will_reboot | bool
+    - hostvars['localhost'].proxmox_cert_path is defined
+  delegate_to: localhost
+  # Runs on the runner as the job's own user, which owns the certificate
+  become: false
+  check_mode: false
+  block:
+    - name: Have Vault sign the key again
+      community.hashi_vault.vault_write:
+        path: "{{ proxmox_ssh_signer }}"
+        data:
+          public_key: "{{ lookup('ansible.builtin.file', hostvars['localhost'].proxmox_cert_path ~ '/id_ed25519.pub') }}"
+          valid_principals: "{{ automation_user_name | default('ansible') }}"
+          cert_type: user
+      register: proxmox_cert_renewed
+
+    - name: Replace the certificate
+      ansible.builtin.copy:
+        content: "{{ proxmox_cert_renewed.data.data.signed_key }}"
+        dest: "{{ hostvars['localhost'].proxmox_cert_path }}/id_ed25519-cert.pub"
+        mode: "0600"
+
+# A node that starts with too little certificate lifetime left could lose the login mid-reboot
 - name: Read the login certificate's expiry
   ansible.builtin.command:
     argv: [ssh-keygen, -L, -f, "{{ hostvars['localhost'].proxmox_cert_path }}/id_ed25519-cert.pub"]
