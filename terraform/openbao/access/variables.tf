@@ -85,9 +85,9 @@ variable "ssh_cert_roles" {
     user = string
     # Addresses (CIDR) a certificate works from, written into it as source-address
     cidrs = list(string)
-    # Certificate lifetime and the most a caller may ask for, in seconds or with a unit (30m)
-    ttl     = optional(string, "30m")
-    max_ttl = optional(string, "1h")
+    # Certificate lifetime and the most a caller may ask for, in seconds: OpenBao reports them in seconds, so a unit (30m) shows as a change on every plan
+    ttl     = optional(string, "1800")
+    max_ttl = optional(string, "3600")
   }))
   description = "SSH signing roles by name; empty means no signer"
   default     = {}
