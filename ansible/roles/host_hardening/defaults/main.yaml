@@ -9,3 +9,9 @@ host_hardening_sshd_dropin: /etc/ssh/sshd_config.d/10-hardening.conf
 host_hardening_login_check_days: 30
 # true applies the settings even when that search found such logins
 host_hardening_force: false
+# Accounts removed with their home folders, such as a cloud image's default user; never the account this run logs in with
+host_hardening_remove_users: [debian]
+# true locks root's password, so nobody becomes root by password (su, console); admins use their own account and sudo
+host_hardening_lock_root_password: true
+# Accounts that must have no usable password (key or certificate logins only); one found with a password gets "*", which matches none
+host_hardening_no_password_users: [ansible]

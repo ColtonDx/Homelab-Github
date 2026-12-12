@@ -1,4 +1,7 @@
 ---
-# One file per area, so later hardening steps sit next to the SSH one
+# One file per area, so later hardening steps sit next to these
 - name: Harden sshd
   ansible.builtin.include_tasks: ssh.yaml
+
+- name: Harden local accounts
+  ansible.builtin.include_tasks: accounts.yaml

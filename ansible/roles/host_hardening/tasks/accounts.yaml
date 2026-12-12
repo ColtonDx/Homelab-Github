@@ -1,0 +1,57 @@
+---
+# Removes unused default accounts, locks root's password and makes sure key-only accounts have no password.
+# Admin accounts are left alone, since sudo asks for their password
+
+- name: Read the local accounts
+  ansible.builtin.getent:
+    database: passwd
+
+- name: Work out which accounts to remove
+  ansible.builtin.set_fact:
+    host_hardening_users_to_remove: >-
+      {{ host_hardening_remove_users | select('in', ansible_facts.getent_passwd) | reject('equalto', host_hardening_login_user) | list }}
+
+# Uses the login search from ssh.yaml: an account someone logged in as recently is not removed without host_hardening_force
+- name: Stop if an account to remove was used recently
+  vars:
+    host_hardening_used: >-
+      {{ host_hardening_users_to_remove | select('in', host_hardening_logins.stdout_lines | default([])
+         | map('regex_replace', '^Accepted \S+ for (\S+) from .*$', '\1') | list) | list }}
+  ansible.builtin.assert:
+    that: host_hardening_used | length == 0 or host_hardening_force | bool
+    fail_msg: >-
+      {{ host_hardening_used | join(', ') }} logged in over SSH in the last {{ host_hardening_login_check_days }} days, so it was
+      not removed. Check who uses it, or set host_hardening_force.
+    quiet: true
+
+- name: Remove the unused accounts
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ host_hardening_users_to_remove }}"
+
+- name: Lock root's password
+  ansible.builtin.user:
+    name: root
+    password_lock: true
+  when: host_hardening_lock_root_password | bool
+
+# passwd -S prints the account's status (P = usable password, NP = empty, L = locked) without the hash
+- name: Check the key-only accounts for a password
+  ansible.builtin.command:
+    argv: [passwd, -S, "{{ item }}"]
+  loop: "{{ host_hardening_no_password_users | select('in', ansible_facts.getent_passwd) | list }}"
+  register: host_hardening_password_status
+  changed_when: false
+  check_mode: false
+
+- name: Remove the key-only accounts' passwords
+  ansible.builtin.user:
+    name: "{{ item.item }}"
+    password: "*"
+    update_password: always
+  loop: "{{ host_hardening_password_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout.split()[1] in ['P', 'NP']

@@ -6,12 +6,16 @@ Read by the **Host | Hardening** job (`ansible/playbooks/deployment/host-hardeni
 
 - SSH accepts keys and certificates only: password and keyboard-interactive logins are off.
 - Root cannot log in over SSH (`PermitRootLogin no`). Admins log in as themselves and use sudo.
+- Root's password is locked, so nobody becomes root by password (`su`, console).
+- Unused default accounts (`host_hardening_remove_users`, default `debian`) are removed with their home folders.
+- Key-only accounts (`host_hardening_no_password_users`, default `ansible`) have no usable password.
+- Admin accounts keep their passwords: sudo asks for them, and they are the console way in when SSH is down.
 
 The settings go in `/etc/ssh/sshd_config.d/10-hardening.conf`, which sshd reads before cloud-init's own file, so they win.
 
 ## Safety checks
 
-- Before changing anything, the last 30 days of sshd logs are searched for logins the new settings would refuse (password logins, root logins). If there are any, the run stops and lists them: give those users a key first, or set `host_hardening_force: true`.
+- Before changing anything, the last 30 days of sshd logs are searched for logins the new settings would refuse (password logins, root logins, accounts due for removal). If there are any, the run stops and lists them: give those users a key first, or set `host_hardening_force: true`.
 - Before sshd reloads, it is asked how it would treat this run's own login; if that would be refused, or another sshd file overrides the settings, the file comes back out and the run fails.
 - A check-mode run shows the file it would write and runs the log search, so it lists anything that would break.
 

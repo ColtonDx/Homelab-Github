@@ -2,7 +2,7 @@
 # Semaphore task template Host | Hardening; see docs/semaphore/templates.md for the project resources it names
 # Run check mode first: it lists recent logins the new settings would refuse
 name: Host | Hardening
-description: Applies the Linux baseline hardening (key-only SSH, no root login) to the listed hosts
+description: Applies the Linux baseline hardening (key-only SSH, no root login, root password locked, default accounts removed) to the listed hosts
 app: ansible
 playbook: ansible/playbooks/deployment/host-hardening.yaml
 repository: Github-Homelab

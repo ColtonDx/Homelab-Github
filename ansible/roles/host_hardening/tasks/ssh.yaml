@@ -9,6 +9,16 @@
       {{ host_hardening_ssh_root_login if host_hardening_ssh_root_login is string
          else ('yes' if host_hardening_ssh_root_login | bool else 'no') }}
 
+- name: Work out the sshd settings file
+  ansible.builtin.set_fact:
+    host_hardening_sshd_content: |
+      # Managed by Ansible (role host_hardening): read before the other drop-ins, so these values win
+      {% if not host_hardening_ssh_password_login | bool %}
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      {% endif %}
+      PermitRootLogin {{ host_hardening_root_value }}
+
 - name: Check the settings
   ansible.builtin.assert:
     that:
@@ -57,7 +67,20 @@
   check_mode: false
   when: host_hardening_login_check_days | int > 0
 
+# A dry write, so the check below only runs while the settings are not in place yet; once they are, past logins no longer matter
+- name: Check whether the sshd settings would change
+  ansible.builtin.copy:
+    dest: "{{ host_hardening_sshd_dropin }}"
+    content: "{{ host_hardening_sshd_content }}"
+    owner: root
+    group: root
+    mode: "0644"
+  check_mode: true
+  diff: false
+  register: host_hardening_dropin_preview
+
 - name: Stop if the settings would lock out logins in use
+  when: host_hardening_dropin_preview is changed
   vars:
     host_hardening_lines: "{{ host_hardening_logins.stdout_lines | default([]) }}"
     host_hardening_password_logins: >-
@@ -81,13 +104,7 @@
 - name: Write the sshd settings
   ansible.builtin.copy:
     dest: "{{ host_hardening_sshd_dropin }}"
-    content: |
-      # Managed by Ansible (role host_hardening): read before the other drop-ins, so these values win
-      {% if not host_hardening_ssh_password_login | bool %}
-      PasswordAuthentication no
-      KbdInteractiveAuthentication no
-      {% endif %}
-      PermitRootLogin {{ host_hardening_root_value }}
+    content: "{{ host_hardening_sshd_content }}"
     owner: root
     group: root
     mode: "0644"
