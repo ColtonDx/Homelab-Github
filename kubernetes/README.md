@@ -43,7 +43,7 @@ Apps read secrets through ExternalSecrets that name the ClusterSecretStore `vaul
 
 For the Talos cluster, `ansible/playbooks/terraform/build-project.yaml -e tf_project=terraform/proxmox/talos` does all of this. It builds the VMs, then `ansible/playbooks/talos/init-cluster.yaml` configures and bootstraps Talos, then `bootstrap-secrets.yaml` runs these steps:
 
-1. Enables Vault's Kubernetes auth for the cluster, with a role for External Secrets and a read-only policy for the paths in `talos_cluster.eso_vault_paths`.
+1. Shows the cluster's API address and CA, for OpenBao's side of the login: the cluster's entry in `kubernetes_clusters` of `terraform/openbao/access` (Kubernetes auth, a role for External Secrets and a read-only policy).
 2. Creates the `cluster-bootstrap` Secret. It's the one Secret Flux can't get from Vault, because it says how to reach Vault.
 3. Applies `clusters/<cluster>/flux-system/`, after which Flux manages everything, including itself.
 
