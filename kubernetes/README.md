@@ -17,16 +17,15 @@ kubernetes/
 
 ## Load order
 
-Each cluster applies four Flux Kustomizations, each waiting for the one before:
+Each cluster applies three Flux Kustomizations, each waiting for the one before:
 
 1. **infra-controllers**: installs the controllers.
 2. **infra-configs**: the `vault` ClusterSecretStore, which reaches Vault using the `cluster-bootstrap` Secret.
-3. **cluster-vars**: copies every field at the cluster's Vault path (`flux-talos` for talos-cluster) into the `cluster-vars` Secret.
-4. **apps**: deploys the cluster's apps, filling in `${VAR}` placeholders from `cluster-vars`.
+3. **apps**: deploys the cluster's apps, filling in `${VAR}` placeholders from the `cluster-settings` ConfigMap.
 
 ## Variables
 
-Apps write site details as placeholders, e.g. `host: it-tools.${CLUSTER_SUBDOMAIN}.${DOMAIN}`. Flux replaces them from `cluster-vars`, which holds whatever fields the cluster's Vault path has. Adding a field there makes it available to every app.
+Apps write site details as placeholders, e.g. `host: it-tools.${CLUSTER_SUBDOMAIN}.${DOMAIN}`. Flux replaces them from the `cluster-settings` ConfigMap, which bootstrap-secrets.yaml writes from the inventory's `talos.cluster_vars`. Adding a key there (and re-running it) makes it available to every app. These are plain settings; secrets go through ExternalSecrets.
 
 A literal `${...}` that must not be replaced is written `$${...}`.
 
@@ -47,6 +46,5 @@ For the Talos cluster, `ansible/playbooks/terraform/build-project.yaml -e tf_pro
 2. Creates the `cluster-bootstrap` Secret. It's the one Secret Flux can't get from Vault, because it says how to reach Vault.
 3. Applies `clusters/<cluster>/flux-system/`, after which Flux manages everything, including itself.
 
-The cluster's values go at its own Vault path, e.g. `flux-talos`, with fields such as `DOMAIN` and `CLUSTER_SUBDOMAIN`. That path is named in `clusters/<cluster>/vars/cluster-vars.yaml` and must be in `eso_vault_paths`.
 
 To upgrade Flux, regenerate `flux-system/gotk-components.yaml` with a newer Flux CLI (`flux install --export`) and commit it.

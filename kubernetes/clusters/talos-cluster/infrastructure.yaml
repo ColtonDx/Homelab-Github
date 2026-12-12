@@ -38,22 +38,3 @@ spec:
     substituteFrom:
       - kind: Secret
         name: cluster-bootstrap
----
-# Fetches this cluster's values from Vault into the cluster-vars Secret the apps substitute from
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: cluster-vars
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: infra-configs
-  interval: 1h
-  retryInterval: 1m
-  timeout: 2m
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  path: ./kubernetes/clusters/talos-cluster/vars
-  prune: true
-  wait: true
