@@ -193,7 +193,7 @@
         - name: Wait for the cluster to be healthy
           ansible.builtin.command:
             argv: "{{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health', '--wait-timeout', '20m'] + talos_health_args }}"
-          when: talos_new_nodes | length > 0 or talos_bootstrap_result is changed
+          when: talos_new_nodes | length > 0 or talos_bootstrap_result | default({}) is changed
           changed_when: false
 
         # Running nodes change one at a time, each waiting for the cluster, so an update never takes out more than one node
