@@ -1,0 +1,13 @@
+---
+# Baseline hardening for Linux hosts (key-only SSH, no root login); safe to re-run
+# Inventory: hosts in host_hardening (or target_hosts); settings in docs/inventory/host-hardening.md and the role's defaults
+- name: Baseline host hardening
+  hosts: "{{ target_hosts | default('host_hardening') }}"
+  become: true
+  gather_facts: false
+
+  tasks:
+    # A path rather than a name, so the role resolves however Semaphore starts the run
+    - name: Harden the host
+      ansible.builtin.include_role:
+        name: ../../roles/host_hardening  # noqa: role-name[path]

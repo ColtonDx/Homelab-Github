@@ -1,0 +1,11 @@
+---
+# false turns off SSH password and keyboard-interactive logins, so only keys and certificates get in; true leaves sshd's own setting
+host_hardening_ssh_password_login: false
+# sshd PermitRootLogin: "no" stops root logging in over SSH at all, "prohibit-password" still allows root keys
+host_hardening_ssh_root_login: "no"
+# Where the settings are written; it sorts before cloud-init's 50-cloud-init.conf, since sshd keeps the first value it reads
+host_hardening_sshd_dropin: /etc/ssh/sshd_config.d/10-hardening.conf
+# Days of sshd logs searched for logins these settings would stop; the run stops if it finds any. 0 skips the search
+host_hardening_login_check_days: 30
+# true applies the settings even when that search found such logins
+host_hardening_force: false
