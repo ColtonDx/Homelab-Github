@@ -1,0 +1,146 @@
+---
+# Key-only SSH and no root login, in an sshd drop-in. Recent logins the change would stop are searched for first, and the
+# change is checked against this run's own connection before sshd reloads; if a check fails, the file comes back out
+
+# An unquoted no/yes in the inventory arrives as a boolean, so it is turned back into sshd's word
+- name: Work out the root login setting
+  ansible.builtin.set_fact:
+    host_hardening_root_value: >-
+      {{ host_hardening_ssh_root_login if host_hardening_ssh_root_login is string
+         else ('yes' if host_hardening_ssh_root_login | bool else 'no') }}
+
+- name: Check the settings
+  ansible.builtin.assert:
+    that:
+      - host_hardening_root_value in ['no', 'prohibit-password', 'yes']
+    fail_msg: "host_hardening_ssh_root_login must be no, prohibit-password or yes. Nothing was changed on {{ inventory_hostname }}."
+    quiet: true
+
+# Read as the login user, since sudo drops SSH_CONNECTION; its first field is the address this run connects from
+- name: Find the account and address this run connects with
+  ansible.builtin.command:
+    argv: "{{ item }}"
+  loop:
+    - [id, -un]
+    - [printenv, SSH_CONNECTION]
+  become: false
+  register: host_hardening_connection
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Note this run's account and address
+  ansible.builtin.set_fact:
+    host_hardening_login_user: "{{ host_hardening_connection.results[0].stdout | trim }}"
+    host_hardening_own_address: "{{ (host_hardening_connection.results[1].stdout | default('')).split(' ')[0] }}"
+
+- name: Check this run does not log in as root
+  ansible.builtin.assert:
+    that: host_hardening_root_value != 'no' or host_hardening_login_user != 'root'
+    fail_msg: "This run logs in as root, which the new settings would refuse. Nothing was changed on {{ inventory_hostname }}."
+    quiet: true
+
+# sshd logs every successful login as "Accepted <method> for <user> from <address>"; grep exits 1 when nothing matches
+- name: Search recent logins
+  ansible.builtin.command:
+    argv:
+      - journalctl
+      - --identifier=sshd
+      - --identifier=sshd-session
+      - --since=-{{ host_hardening_login_check_days }}days
+      - --grep=^Accepted
+      - --output=cat
+      - --no-pager
+  register: host_hardening_logins
+  changed_when: false
+  failed_when: host_hardening_logins.rc not in [0, 1]
+  check_mode: false
+  when: host_hardening_login_check_days | int > 0
+
+- name: Stop if the settings would lock out logins in use
+  vars:
+    host_hardening_lines: "{{ host_hardening_logins.stdout_lines | default([]) }}"
+    host_hardening_password_logins: >-
+      {{ [] if host_hardening_ssh_password_login | bool
+         else host_hardening_lines | select('search', '^Accepted (password|keyboard-interactive)') | list }}
+    host_hardening_root_logins: >-
+      {{ [] if host_hardening_root_value == 'yes'
+         else host_hardening_lines | select('search', '^Accepted '
+           ~ ('\S+' if host_hardening_root_value == 'no' else '(password|keyboard-interactive)\S*') ~ ' for root from') | list }}
+    host_hardening_stopped: >-
+      {{ (host_hardening_password_logins + host_hardening_root_logins)
+         | map('regex_replace', '^Accepted (\S+) for (\S+) from (\S+).*$', '\2 (\1) from \3') | unique | list }}
+  ansible.builtin.assert:
+    that: host_hardening_stopped | length == 0 or host_hardening_force | bool
+    fail_msg: >-
+      In the last {{ host_hardening_login_check_days }} days these logins used a method the new settings refuse:
+      {{ host_hardening_stopped | join('; ') }}. Give those users a key first, or set host_hardening_force.
+      Nothing was changed on {{ inventory_hostname }}.
+    quiet: true
+
+- name: Write the sshd settings
+  ansible.builtin.copy:
+    dest: "{{ host_hardening_sshd_dropin }}"
+    content: |
+      # Managed by Ansible (role host_hardening): read before the other drop-ins, so these values win
+      {% if not host_hardening_ssh_password_login | bool %}
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      {% endif %}
+      PermitRootLogin {{ host_hardening_root_value }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: host_hardening_dropin
+
+# A block rather than a handler, since a handler cannot undo the change when a check fails
+- name: Check and reload sshd  # noqa: no-handler
+  when:
+    - host_hardening_dropin is changed
+    - not ansible_check_mode
+  block:
+    - name: Check the sshd configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    # Without the address the lock-out check below cannot run, so stop rather than guess
+    - name: Check this run's address is known
+      ansible.builtin.assert:
+        that: host_hardening_own_address | length > 0
+        fail_msg: "Could not read this run's own SSH address, so the settings were not applied."
+        quiet: true
+
+    # What sshd would do for this run's own login, and for root from 192.0.2.1 (a documentation address)
+    - name: Ask sshd how it would treat both logins
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -T, -C, "user={{ item.user }},host=check,addr={{ item.addr }}"]
+      loop:
+        - { user: "{{ host_hardening_login_user }}", addr: "{{ host_hardening_own_address }}" }
+        - { user: root, addr: 192.0.2.1 }
+      register: host_hardening_sshd_view
+      changed_when: false
+
+    - name: Check this run still gets in and the settings took effect
+      ansible.builtin.assert:
+        that:
+          - "'pubkeyauthentication yes' in host_hardening_sshd_view.results[0].stdout_lines"
+          - "('permitrootlogin ' ~ host_hardening_root_value) in host_hardening_sshd_view.results[1].stdout_lines"
+          - host_hardening_ssh_password_login | bool or 'passwordauthentication no' in host_hardening_sshd_view.results[1].stdout_lines
+        fail_msg: >-
+          With the new settings this run's own key login would be refused, or another sshd file overrides them.
+        quiet: true
+
+    # Reload keeps existing sessions, including this one
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+  rescue:
+    - name: Take the settings back out
+      ansible.builtin.file:
+        path: "{{ host_hardening_sshd_dropin }}"
+        state: absent
+
+    - name: Stop after the settings failed their checks
+      ansible.builtin.fail:
+        msg: "The sshd settings failed their checks, so they were removed again and sshd was left as it was."
