@@ -1,5 +1,5 @@
 ---
-# Baseline hardening for Linux hosts (key-only SSH, no root login); safe to re-run
+# Baseline hardening for Linux hosts (key-only SSH, no root login, locked root password, no default accounts); safe to re-run
 # Inventory: hosts in host_hardening (or target_hosts); settings in docs/inventory/host-hardening.md and the role's defaults
 - name: Baseline host hardening
   hosts: "{{ target_hosts | default('host_hardening') }}"
