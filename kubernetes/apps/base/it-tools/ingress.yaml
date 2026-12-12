@@ -1,5 +1,5 @@
 ---
-# Flux fills in the host from the cluster's cluster-vars Secret
+# Flux fills in the host from the cluster's cluster-settings ConfigMap
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
