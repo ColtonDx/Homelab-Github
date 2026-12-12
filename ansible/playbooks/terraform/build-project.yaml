@@ -121,11 +121,15 @@
       ansible.builtin.include_tasks: ../../tasks/var_lookup.yaml
       when: (tf_secret_entries + tf_backend_entries) | length > 0
 
-    # Site values from the inventory dict the manifest names; keys the project does not declare are ignored
+    # Site values from the inventory dict the manifest names; keys the project does not declare are ignored.
+    # A cluster project reads it from its group's first host, since a dict set on that group is not visible to this play
     - name: Read the inventory values
       ansible.builtin.set_fact:
         tf_from_inventory: >-
-          {{ (lookup('ansible.builtin.vars', tf_sources.inventory, default={}) if tf_sources.inventory is defined else {})
+          {{ (((hostvars[groups[tf_sources.group][0]][tf_sources.inventory] | default({}))
+                if tf_sources.group is defined and groups[tf_sources.group] | default([]) | length > 0
+                else lookup('ansible.builtin.vars', tf_sources.inventory, default={}))
+               if tf_sources.inventory is defined else {})
              | dict2items | selectattr('key', 'in', tf_declared) | items2dict }}
         tf_from_host: {}
 
