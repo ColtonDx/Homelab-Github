@@ -1,4 +1,4 @@
-# OpenBao access in code (the hashicorp/vault provider speaks its API): one policy and one AppRole per automation tier, each reading only its own KV paths, plus an admin policy
+# OpenBao access in code (the hashicorp/vault provider speaks its API): one policy and one AppRole per automation tier, each reading only its own KV paths, an admin policy, and a read-only Kubernetes login per cluster
 # Normally run through ansible/playbooks/terraform/build-project.yaml, which fills the variables from the inventory as sources.yaml describes
 # The token comes from var.vault_token (Vault path openbao in a build-project run), else VAULT_TOKEN; it needs rights to write policies and AppRoles
 # A direct run also needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL_S3 for Garage, and site values in terraform.tfvars
@@ -183,4 +183,48 @@ resource "vault_ssh_secret_backend_role" "ssh" {
   max_ttl                  = each.value.max_ttl
 
   depends_on = [vault_ssh_secret_backend_ca.ssh]
+}
+
+# Kubernetes clusters' External Secrets: one Kubernetes login per cluster, checked against that cluster's own API, with a read-only policy
+# No reviewer token is stored: OpenBao reviews each login with the caller's own token, which the cluster's auth-delegator binding allows
+resource "vault_auth_backend" "kubernetes" {
+  for_each = var.enabled ? var.kubernetes_clusters : {}
+
+  type        = "kubernetes"
+  path        = "kubernetes-${each.key}"
+  description = "Kubernetes cluster ${each.key}"
+}
+
+resource "vault_kubernetes_auth_backend_config" "kubernetes" {
+  for_each = vault_auth_backend.kubernetes
+
+  backend              = each.value.path
+  kubernetes_host      = var.kubernetes_clusters[each.key].host
+  kubernetes_ca_cert   = var.kubernetes_clusters[each.key].ca_cert
+  disable_local_ca_jwt = true
+}
+
+resource "vault_policy" "kubernetes" {
+  for_each = vault_auth_backend.kubernetes
+
+  name = "${var.name_prefix}kube-${each.key}"
+  policy = join("\n\n", [for path in var.kubernetes_clusters[each.key].read : trimspace(<<-EOT
+    path "${var.kv_mount}/data/${path}" {
+      capabilities = ["read"]
+    }
+    EOT
+  )])
+}
+
+# Only the External Secrets service account can log in, and its token lives an hour
+resource "vault_kubernetes_auth_backend_role" "kubernetes" {
+  for_each = vault_auth_backend.kubernetes
+
+  backend                          = each.value.path
+  role_name                        = var.kubernetes_clusters[each.key].role
+  bound_service_account_names      = [var.kubernetes_clusters[each.key].service_account]
+  bound_service_account_namespaces = [var.kubernetes_clusters[each.key].namespace]
+  token_policies                   = [vault_policy.kubernetes[each.key].name]
+  token_ttl                        = var.token_ttl
+  token_max_ttl                    = var.token_ttl
 }

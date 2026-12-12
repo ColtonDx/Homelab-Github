@@ -92,3 +92,19 @@ variable "ssh_cert_roles" {
   description = "SSH signing roles by name; empty means no signer"
   default     = {}
 }
+
+variable "kubernetes_clusters" {
+  type = map(object({
+    # The cluster's API address and its CA certificate (PEM, public), as bootstrap-secrets.yaml shows them
+    host    = string
+    ca_cert = string
+    # KV paths (under kv_mount, without data/) the cluster may read; a trailing * covers everything below
+    read = list(string)
+    # The role and the one service account allowed to use it
+    role            = optional(string, "external-secrets")
+    service_account = optional(string, "external-secrets")
+    namespace       = optional(string, "external-secrets")
+  }))
+  description = "Kubernetes clusters whose External Secrets read from OpenBao, by cluster name (login path kubernetes-<name>)"
+  default     = {}
+}
