@@ -3,7 +3,7 @@
 # Normally run by terraform/build-project.yaml after the talos project applies, and it runs bootstrap-secrets.yaml at the end; it can also be run on its own
 # Settings: vars/cluster.yaml's committed name, versions and extensions, overridden by the group's talos dict (vip, gateway, prefix, node_cidr, and optionally install_image); each host's ansible_host is its address
 # The patches use the pre-1.14 format, so vars/cluster.yaml keeps config_version at v1.13 while nodes run 1.14; see the check below
-# Environment and Vault: as tasks/talos_access.yaml; talos_generate_secrets=true for a brand-new cluster; talos_bootstrap_secrets=false skips the last step
+# Environment and Vault: as tasks/talos_access.yaml; talos_generate_secrets=true for a brand-new cluster; talos_bootstrap=true to finish one stopped before bootstrap; talos_bootstrap_secrets=false skips the last step
 - name: Configure the Talos cluster
   hosts: localhost
   connection: local
@@ -165,8 +165,9 @@
             label: "{{ item.name }}"
 
         # Only a cluster with no configured node at all is new; a replaced node joins the existing etcd instead
+        # talos_bootstrap=true forces this for a new cluster whose earlier run stopped after its nodes were configured
         - name: Bootstrap a new cluster
-          when: talos_running_nodes | length == 0
+          when: talos_running_nodes | length == 0 or talos_bootstrap | default(false) | bool
           block:
             # The install and reboot take a few minutes before the node answers with credentials
             - name: Wait for the first controlplane node
@@ -179,9 +180,14 @@
               changed_when: false
 
             # Starts etcd on exactly one node; running it again on a bootstrapped cluster would split etcd, which is why it is gated above
+            # The node answers before etcd is ready to bootstrap ("not available yet"), so that answer is retried
             - name: Bootstrap etcd
               ansible.builtin.command:
                 argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_first_address }}", --endpoints, "{{ talos_first_address }}", bootstrap]
+              register: talos_bootstrap_result
+              retries: 30
+              delay: 10
+              until: talos_bootstrap_result.rc == 0 or 'not available yet' not in talos_bootstrap_result.stderr
 
         # New nodes are only done once the whole cluster reports healthy
         - name: Wait for the cluster to be healthy
