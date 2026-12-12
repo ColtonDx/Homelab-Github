@@ -6,9 +6,10 @@ talos_version: v1.14.1
 # The machine-config patches use the pre-1.14 format, which Talos 1.14 accepts in configs generated for 1.13
 config_version: v1.13
 kubernetes_version: v1.37.1
-# Longhorn needs both; add siderolabs/qemu-guest-agent to let Proxmox see the guest agent
+# Longhorn needs iscsi-tools and util-linux-tools; qemu-guest-agent lets Proxmox see the nodes' addresses and shut them down cleanly
 extensions:
   - siderolabs/iscsi-tools
   - siderolabs/util-linux-tools
+  - siderolabs/qemu-guest-agent
 interface: ens18
 install_disk: /dev/sda

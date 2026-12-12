@@ -60,8 +60,8 @@ variable "bridge" {
 
 variable "qemu_agent" {
   type        = bool
-  description = "Enable the QEMU guest agent; only when the install image includes the qemu-guest-agent extension"
-  default     = false
+  description = "Enable the QEMU guest agent; the install image must include the qemu-guest-agent extension (in the playbooks' default list)"
+  default     = true
 }
 
 variable "description" {
