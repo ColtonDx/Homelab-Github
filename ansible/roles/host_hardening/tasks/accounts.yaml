@@ -24,12 +24,33 @@
       not removed. Check who uses it, or set host_hardening_force.
     quiet: true
 
+# A lingering account keeps a systemd user manager running from boot, which stops userdel; both are stopped first
+- name: Turn off lingering for the accounts to remove
+  ansible.builtin.command:
+    argv: [loginctl, disable-linger, "{{ item }}"]
+    removes: "/var/lib/systemd/linger/{{ item }}"
+  loop: "{{ host_hardening_users_to_remove }}"
+
+# Ends the account's sessions and user manager; exits 1 when it has none
+- name: Stop the accounts' processes
+  ansible.builtin.command:
+    argv: [loginctl, terminate-user, "{{ item }}"]
+  loop: "{{ host_hardening_users_to_remove }}"
+  register: host_hardening_terminate
+  changed_when: host_hardening_terminate.rc == 0
+  failed_when: host_hardening_terminate.rc not in [0, 1]
+
 - name: Remove the unused accounts
   ansible.builtin.user:
     name: "{{ item }}"
     state: absent
     remove: true
   loop: "{{ host_hardening_users_to_remove }}"
+  # The stopped processes take a moment to exit
+  register: host_hardening_removed
+  until: host_hardening_removed is succeeded
+  retries: 6
+  delay: 5
 
 - name: Lock root's password
   ansible.builtin.user:
