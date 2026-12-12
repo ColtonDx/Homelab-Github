@@ -1,5 +1,5 @@
 ---
-# What Flux applies for this cluster; flux-system/ is written by flux bootstrap, and vars/ is left out because its own Kustomization applies it
+# What Flux applies for this cluster; flux-system/ is written by flux bootstrap
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
