@@ -1,4 +1,4 @@
-# Rendered by ansible/playbooks/talos/init-cluster.yaml for one node: install disk, hostname, static address, and the VIP on controlplane nodes
+# Rendered by ansible/playbooks/talos/init-cluster.yaml for one node: install disk, hostname, resolvers, static address, and the VIP on controlplane nodes
 ---
 machine:
   install:
@@ -7,6 +7,11 @@ machine:
     wipe: false
   network:
     hostname: {{ talos_node.name }}
+    # The LAN's resolvers, so internal names (OpenBao and the like) resolve; without them Talos uses public resolvers
+    nameservers:
+{% for ns in talos_cfg.nameservers | default([talos_node.gateway]) %}
+      - {{ ns }}
+{% endfor %}
     interfaces:
       - interface: {{ talos_node.interface }}
         addresses:
