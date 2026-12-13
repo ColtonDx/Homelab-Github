@@ -1,7 +1,7 @@
 ---
 # Rendered by ansible/playbooks/portainer/push-config.yaml; apps are built from domain, and hosts and devices use the homepage_url set on that inventory host
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
-{% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
+{% set kube_domain = (homepage.kubernetes_subdomain | default(kubernetes_subdomain | default('kube'))) ~ '.' ~ domain %}
 {# Icons come from the site's own icon repository (inventory homepage.icons_url), so the dashboard loads no images from public CDNs #}
 {% set icons_url = homepage.icons_url | default(undefined) | mandatory('Set homepage.icons_url in the inventory') %}
 {% macro host_url(host) %}{{ (hostvars[host] | default({})).homepage_url | default(undefined) | mandatory('Set homepage_url on inventory host ' ~ host) }}{% endmacro %}
@@ -84,11 +84,6 @@
             icon: {{ icons_url }}/kasm.png
             description: Containerized Workspaces
             siteMonitor: {{ host_url('kasm') }}
-        - Rancher:
-            href: https://rancher.{{ kube_domain }}
-            icon: {{ icons_url }}/sh-rancher.png
-            description: Kubernetes Management
-            siteMonitor: https://rancher.{{ kube_domain }}
     - Compute:
         - PVE-VM-1:
             href: {{ host_url('PVE-VM-1') }}
@@ -247,6 +242,11 @@
             icon: {{ icons_url }}/it-tools.png
             server: my-docker
             container: it-tools
+        - CyberChef:
+            href: https://cyberchef.{{ kube_domain }}
+            icon: {{ icons_url }}/cyberchef.png
+            description: Encode, decode and analyse data
+            siteMonitor: https://cyberchef.{{ kube_domain }}
         - withoutBG:
             href: https://withoutbg.{{ docker_domain }}
             icon: {{ icons_url }}/sh-withoutbg.png
