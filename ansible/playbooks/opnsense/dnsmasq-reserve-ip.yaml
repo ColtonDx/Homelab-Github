@@ -3,6 +3,7 @@
 # Either reserve_hosts, inventory host names (a list or comma-separated) whose dnsmasq_reservation the inventory sets, or reserve_name (host name without the domain), reserve_ip and reserve_mac for one address
 # An inventory host's dnsmasq_reservation holds mac and optional name (default the inventory name) and domain (default opnsense_domain, else domain); the address is its ansible_host
 # An inventory host's dnsmasq_wildcards lists domains whose every name resolves to it (a DNS-only * record per domain, no DHCP reservation)
+# An inventory host's dnsmasq_records lists DNS-only names, each {name, optional ip (default its ansible_host), optional domain}, e.g. a cluster's shared address
 # Re-running with the same name updates its address or MAC; firewall and Vault settings are listed in tasks/dnsmasq_reserve_ip.yaml
 - name: Reserve addresses in OPNsense Dnsmasq
   hosts: localhost
@@ -29,8 +30,10 @@
       ansible.builtin.assert:
         that:
           - item in hostvars
-          - hostvars[item].dnsmasq_reservation.mac | default('') | length > 0 or hostvars[item].dnsmasq_wildcards | default([]) | length > 0
-        fail_msg: "{{ item }} needs to be an inventory host with dnsmasq_reservation.mac or dnsmasq_wildcards set."
+          - >-
+            hostvars[item].dnsmasq_reservation.mac | default('') | length > 0 or hostvars[item].dnsmasq_wildcards | default([]) | length > 0
+            or hostvars[item].dnsmasq_records | default([]) | length > 0
+        fail_msg: "{{ item }} needs to be an inventory host with dnsmasq_reservation.mac, dnsmasq_wildcards or dnsmasq_records set."
         quiet: true
       loop: "{{ reserve_host_list }}"
 
@@ -56,6 +59,17 @@
       vars:
         wildcard_json: >-
           [{% for d in hostvars[item].dnsmasq_wildcards %}{{ {'name': '*', 'ip': hostvars[item].ansible_host, 'domain': d} | to_json }}{{ ',' if not loop.last }}{% endfor %}]
+
+    # DNS-only names, with no DHCP reservation, pointing at the host's address unless the record names another
+    - name: List the inventory hosts' DNS records
+      ansible.builtin.set_fact:
+        reserve_entries: "{{ reserve_entries | default([]) + (record_json | from_json) }}"
+      loop: "{{ reserve_host_list }}"
+      when: hostvars[item].dnsmasq_records | default([]) | length > 0
+      vars:
+        record_json: >-
+          [{% for r in hostvars[item].dnsmasq_records %}{{ {'name': r.name, 'ip': r.ip | default(hostvars[item].ansible_host),
+          'domain': r.domain | default(opnsense_domain | default(domain))} | to_json }}{{ ',' if not loop.last }}{% endfor %}]
 
     # Writes the records and reloads Dnsmasq once
     - name: Reserve the addresses
