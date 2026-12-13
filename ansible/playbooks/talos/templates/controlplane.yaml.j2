@@ -1,11 +1,14 @@
 # Rendered by ansible/playbooks/talos/init-cluster.yaml and applied to controlplane nodes only
 ---
 machine:
-  # Certificates must cover the VIP and every controlplane address, or connections through them are rejected
+  # Certificates must cover the VIP, every controlplane address and any DNS names clients use (cert_sans), or those connections are rejected
   certSANs:
     - {{ talos_cfg.vip }}
 {% for n in talos_controlplane_nodes %}
     - {{ n.address }}
+{% endfor %}
+{% for name in talos_cfg.cert_sans | default([]) %}
+    - {{ name }}
 {% endfor %}
 cluster:
   allowSchedulingOnControlPlanes: {{ talos_cfg.allow_scheduling_on_control_planes | default(true) | bool | lower }}
@@ -14,6 +17,9 @@ cluster:
       - {{ talos_cfg.vip }}
 {% for n in talos_controlplane_nodes %}
       - {{ n.address }}
+{% endfor %}
+{% for name in talos_cfg.cert_sans | default([]) %}
+      - {{ name }}
 {% endfor %}
   etcd:
     # Pin etcd peering to the node network so it cannot pick a CNI address
