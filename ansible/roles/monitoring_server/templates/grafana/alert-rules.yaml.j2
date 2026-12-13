@@ -284,3 +284,12 @@ groups:
           description: {{ alert.description | to_json }}
 {% endfor %}
 {% endif %}
+{% if monitoring_server_deleted_alert_uids %}
+
+# Rules removed from the lists; Grafana deletes them only when told to
+deleteRules:
+{% for uid in monitoring_server_deleted_alert_uids %}
+  - orgId: 1
+    uid: {{ uid | to_json }}
+{% endfor %}
+{% endif %}
