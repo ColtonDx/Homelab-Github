@@ -6,3 +6,5 @@ resources:
   - ../base
   - cluster-secret-store.yaml
   - vault-auth-delegator.yaml
+  - ingress-address.yaml
+  - wildcard-certificate.yaml

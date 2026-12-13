@@ -1,0 +1,45 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: traefik
+      version: 43.1.0
+      sourceRef:
+        kind: HelmRepository
+        name: traefik
+        namespace: flux-system
+  # The Service only gets its address once infra-configs adds the pool, which waits for this release; waiting here would deadlock
+  install:
+    disableWait: true
+  upgrade:
+    disableWait: true
+  values:
+    # One copy per node, so whichever node holds the address has a Traefik to answer
+    deployment:
+      kind: DaemonSet
+    service:
+      annotations:
+        metallb.io/address-pool: ingress
+      spec:
+        # Sends traffic to any node's Traefik, so it keeps working while the address moves
+        externalTrafficPolicy: Cluster
+    ports:
+      web:
+        http:
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true
+    # Every app's host is under the cluster's wildcard certificate (infrastructure/configs/proxmox/wildcard-certificate.yaml)
+    tlsStore:
+      default:
+        defaultCertificate:
+          secretName: wildcard-tls

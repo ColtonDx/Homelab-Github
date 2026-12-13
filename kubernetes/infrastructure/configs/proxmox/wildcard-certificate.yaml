@@ -1,0 +1,14 @@
+---
+# One certificate for every app under the cluster's subdomain; Traefik serves it by default (its tlsStore)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard
+  namespace: traefik
+spec:
+  secretName: wildcard-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt
+  dnsNames:
+    - "*.${CLUSTER_SUBDOMAIN}.${DOMAIN}"

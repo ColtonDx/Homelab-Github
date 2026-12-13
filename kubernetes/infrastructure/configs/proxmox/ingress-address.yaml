@@ -1,0 +1,21 @@
+---
+# The ingress address, kept for Traefik alone (it asks for this pool by name), so no other Service can take it
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: ingress
+  namespace: metallb-system
+spec:
+  addresses:
+    - ${INGRESS_IP}/32
+  autoAssign: false
+---
+# Announces the address with ARP from one node at a time; another node takes over if that one goes down
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: ingress
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - ingress

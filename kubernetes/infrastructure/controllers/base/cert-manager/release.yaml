@@ -1,0 +1,25 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: cert-manager
+      version: v1.21.3
+      sourceRef:
+        kind: HelmRepository
+        name: jetstack
+        namespace: flux-system
+  values:
+    crds:
+      enabled: true
+      # Deleting the release must not delete every Certificate with its CRDs
+      keep: true
+    # The DNS challenge check asks public resolvers, since internal DNS may answer differently for the same domain
+    dns01RecursiveNameservers: "1.1.1.1:53,1.0.0.1:53"
+    dns01RecursiveNameserversOnly: true
