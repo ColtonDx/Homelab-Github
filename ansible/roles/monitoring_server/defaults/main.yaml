@@ -69,6 +69,10 @@ monitoring_server_log_alerts: []
 # optionally threshold (default 0), above (true fires above the threshold, false below it; default true), for (default 5m) and severity (warning)
 monitoring_server_metric_alerts: []
 
+# uids of alert rules taken out of the lists above; Grafana keeps a provisioned rule after it leaves the file, so these are deleted
+# explicitly. A uid can be dropped from here once a run has deleted it
+monitoring_server_deleted_alert_uids: []
+
 # Proxmox VE node addresses; when set, a Proxmox exporter reports CPU, memory, disk and network for every node and guest
 # Needs a read-only (PVEAuditor) API token, loaded by app-monitoring.yaml into monitoring_server_pve_token_id (user@realm!name) and monitoring_server_pve_token_secret
 # Cluster-wide and guest metrics come from the first address, node metrics from each
