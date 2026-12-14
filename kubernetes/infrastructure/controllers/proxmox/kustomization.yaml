@@ -1,8 +1,9 @@
 ---
-# Controllers for clusters on Proxmox: a load balancer and the ingress on it; storage is added here when it moves over
+# Controllers for clusters on Proxmox: a load balancer, the ingress on it, and Longhorn storage on the nodes' data disks
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../base
   - metallb
   - traefik
+  - longhorn
