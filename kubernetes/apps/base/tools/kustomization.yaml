@@ -1,0 +1,10 @@
+---
+# Tools: stateless utilities that replace one-off local tools. No persistent data, so any of them can be deleted and redeployed at any time
+# Every app in this group runs in the tools namespace, set here rather than in each manifest
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: tools
+resources:
+  - namespace.yaml
+  - cyberchef
+  - it-tools

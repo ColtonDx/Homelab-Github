@@ -2,39 +2,29 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: cyberchef
-  namespace: cyberchef
+  name: it-tools
   labels:
-    app: cyberchef
+    app: it-tools
 spec:
-  # Two copies on different nodes, so the page stays up while a node is down
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
-      app: cyberchef
+      app: it-tools
   template:
     metadata:
       labels:
-        app: cyberchef
+        app: it-tools
     spec:
       automountServiceAccountToken: false # Static pages only: no reason to talk to the Kubernetes API
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app: cyberchef
-      securityContext: # The image is nginx-unprivileged: its nginx user (101) on port 8080
+      securityContext: # nginx runs as the image's own nginx user (101) instead of root
         runAsNonRoot: true
         runAsUser: 101
         runAsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: cyberchef
-          # Tag and digest, so an upgrade is a reviewed change to this file
-          image: ghcr.io/gchq/cyberchef:11.7.0@sha256:a9a35401a497fa2319d920e06b9e9bfeecb19b99fc9331ce21a5eefc61256c87
+        - name: it-tools
+          image: corentinth/it-tools:latest
           ports:
             - name: http
               containerPort: 8080
@@ -55,18 +45,28 @@ spec:
             periodSeconds: 30
           resources:
             requests:
-              memory: "32Mi"
-              cpu: "20m"
+              memory: "64Mi"
+              cpu: "50m"
             limits:
-              memory: "128Mi"
+              memory: "256Mi"
               cpu: "500m"
           volumeMounts:
+            - name: nginx-site # Site config listening on 8080
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
             - name: nginx-cache # nginx's temp files
               mountPath: /var/cache/nginx
-            - name: tmp # nginx-unprivileged keeps its pid file here
+            - name: run # nginx's pid file
+              mountPath: /run
+            - name: tmp
               mountPath: /tmp
       volumes:
+        - name: nginx-site
+          configMap:
+            name: it-tools-nginx
         - name: nginx-cache
+          emptyDir: {}
+        - name: run
           emptyDir: {}
         - name: tmp
           emptyDir: {}

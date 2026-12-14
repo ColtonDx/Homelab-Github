@@ -48,8 +48,11 @@ Apps read secrets through ExternalSecrets that name the ClusterSecretStore `vaul
 
 ## Adding an app
 
-1. Create `apps/base/<app>/` with its manifests or HelmRelease, using placeholders for anything site-specific.
-2. Add `../base/<app>` to `apps/<cluster>/kustomization.yaml` for each cluster that should run it.
+Apps are grouped by kind, one namespace per group: `apps/base/<group>/` holds the group's namespace and a folder per app, and its kustomization sets the namespace for all of them. `tools` is for stateless utilities with no persistent data.
+
+1. Create `apps/base/<group>/<app>/` with its manifests or HelmRelease, without a namespace, using placeholders for anything site-specific.
+2. Add the app's folder to the group's `kustomization.yaml`.
+3. For a new group, add `../base/<group>` to `apps/<cluster>/kustomization.yaml` for each cluster that should run it.
 
 ## Bootstrapping a cluster
 

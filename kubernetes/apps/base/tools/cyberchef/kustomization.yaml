@@ -1,10 +1,8 @@
 ---
-# IT-Tools: a stateless set of developer utilities
+# CyberChef: a stateless web app for encoding, decoding and analysing data, all in the browser
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - namespace.yaml
-  - configmap.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
