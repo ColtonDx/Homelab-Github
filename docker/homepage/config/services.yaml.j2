@@ -336,10 +336,11 @@
             siteMonitor: https://magic.{{ docker_domain }}
             description: GameTable
         - Berserk:
-            href: https://berserk.{{ docker_domain }}
+            # The dev server's copy
+            href: https://berserktcg.dev.{{ domain }}
             icon: {{ icons_url }}/mdi-sword.svg
             # Not a Docker container Homepage can see, so the status dot checks the link
-            siteMonitor: https://berserk.{{ docker_domain }}
+            siteMonitor: https://berserktcg.dev.{{ domain }}
             description: BerserkTCG
         - ROMM:
             href: https://romm.{{ domain }}
