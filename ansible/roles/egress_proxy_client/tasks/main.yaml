@@ -5,6 +5,15 @@
     fail_msg: Set egress_proxy_client_url (e.g. http://proxy.example.com:3128), or egress_proxy_client_enabled false to remove the settings.
     quiet: true
 
+# A proxy name the host can't resolve or reach would silently break apt and image pulls, so stop before pointing anything at it
+- name: Check the host can reach the proxy
+  ansible.builtin.wait_for:
+    host: "{{ egress_proxy_client_url | urlsplit('hostname') }}"
+    port: "{{ egress_proxy_client_url | urlsplit('port') | default(80, true) }}"
+    timeout: 10
+    msg: "{{ egress_proxy_client_url }} can't be resolved or reached from this host: check its DNS record and the proxy's firewall."
+  when: egress_proxy_client_enabled | bool
+
 - name: Check whether Docker is installed
   ansible.builtin.stat:
     path: /usr/bin/dockerd
