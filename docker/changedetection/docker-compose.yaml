@@ -2,7 +2,7 @@ services:
   changedetection:
     container_name: changedetection
     restart: unless-stopped
-    image: lscr.io/linuxserver/changedetection.io:latest@sha256:e7419d6d7ee2bb6cee580b98e406521e5135134bbbe1cd507d15b7d515d6e5d8
+    image: lscr.io/linuxserver/changedetection.io:latest@sha256:17c0ce46f75114873455aaf3987bc22f0a85adf31beb9f312b5478546dc0b806
     security_opt:
       - no-new-privileges:true # No process can gain more privileges than it started with (blocks setuid tricks)
     cap_drop:
