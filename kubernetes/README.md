@@ -33,6 +33,10 @@ A literal `${...}` that must not be replaced is written `$${...}`.
 
 On Proxmox clusters, MetalLB gives Traefik one LAN address (`INGRESS_IP` in `cluster-settings`), announced from one node at a time and moved if that node goes down. Traefik runs on every node and serves every app's Ingress, with a wildcard certificate for `*.${CLUSTER_SUBDOMAIN}.${DOMAIN}` from cert-manager (Let's Encrypt, Cloudflare DNS challenge; token from Vault at `kube/<cluster>/cert-manager`, field `CLOUDFLARE_API_TOKEN`). Point a wildcard DNS record for that subdomain at `INGRESS_IP`.
 
+## Storage
+
+On Proxmox clusters, Longhorn is the default StorageClass: each volume keeps a replica on three nodes, on the data disk Talos mounts at `/var/mnt/longhorn`. Its UI has no ingress; reach it with `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80`. Backups are not set up yet.
+
 ## Secrets
 
 Apps read secrets through ExternalSecrets that name the ClusterSecretStore `vault` and a Vault path. Every cluster has a store with that name, so an app's ExternalSecrets are the same on every cluster.
