@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: withoutbg
+  labels:
+    app: withoutbg
+spec:
+  selector:
+    app: withoutbg
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
