@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     # Explicitly latest, which is what it ran untagged: a build newer than the last release (0.35.0), so pinning a release would
     # roll its database back; Renovate can now pin and update its digest. Move to a release tag once one passes this build
-    image: ghcr.io/karakeep-app/karakeep:latest@sha256:aff1e18e9046d43ace48c13f7b33a86c42cabec298e623ed1e34dbf12ccbb274
+    image: ghcr.io/karakeep-app/karakeep:latest@sha256:4a0237d9d853dada15a53a8165fe1addcc4929c0b023212f0c4940a271ea1ae3
     networks:
       - reverseproxy-nw
       - default
@@ -85,7 +85,7 @@ services:
   meilisearch:
     container_name: karakeep-meilisearch
     restart: unless-stopped
-    image: getmeili/meilisearch:v1.60.0@sha256:baad19324a589607f2d3782923ebbfecc20c1fd57e09a2491234256d35f269c3
+    image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
     networks:
       - default
     security_opt:
