@@ -29,7 +29,7 @@ spec:
               key: password
       configMap:
         content: |
-          // Every Longhorn manager reports the volumes and disks on its own node, so each one is scraped
+          // Every Longhorn manager reports the volumes and disks on its own node (its metrics carry a node label), so each one is scraped
           discovery.kubernetes "longhorn" {
             role = "pod"
             namespaces {
@@ -47,10 +47,6 @@ spec:
               source_labels = ["__meta_kubernetes_pod_container_port_number"]
               regex         = "9500"
               action        = "keep"
-            }
-            rule {
-              source_labels = ["__meta_kubernetes_pod_node_name"]
-              target_label  = "node"
             }
           }
 
