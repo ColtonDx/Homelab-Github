@@ -1,0 +1,24 @@
+---
+# Metrics for the monitoring server; its own layer, so a monitoring problem (e.g. a missing push password) never holds up the apps
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-configs
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./kubernetes/infrastructure/monitoring/proxmox
+  prune: true
+  wait: true
+  postBuild:
+    substituteFrom:
+      # Plain settings from the inventory's talos.cluster_vars (CLUSTER_NAME, MONITORING_SERVER and the rest)
+      - kind: ConfigMap
+        name: cluster-settings

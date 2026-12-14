@@ -17,11 +17,12 @@ kubernetes/
 
 ## Load order
 
-Each cluster applies three Flux Kustomizations, each waiting for the one before:
+Each cluster applies these Flux Kustomizations, each waiting for the one before:
 
 1. **infra-controllers**: installs the controllers.
 2. **infra-configs**: the `vault` ClusterSecretStore, which reaches Vault using the `cluster-bootstrap` Secret.
 3. **apps**: deploys the cluster's apps, filling in `${VAR}` placeholders from the `cluster-settings` ConfigMap.
+4. **monitoring** (alongside apps, also after infra-configs): Alloy, which pushes metrics to the monitoring server. Kept separate so it never holds up the apps.
 
 ## Variables
 
@@ -36,6 +37,10 @@ On Proxmox clusters, MetalLB gives Traefik one LAN address (`INGRESS_IP` in `clu
 ## Storage
 
 On Proxmox clusters, Longhorn is the default StorageClass: each volume keeps a replica on three nodes, on the data disk Talos mounts at `/var/mnt/longhorn`. Its UI has no ingress; reach it with `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80`. Backups are not set up yet.
+
+## Monitoring
+
+On Proxmox clusters, Alloy (`infrastructure/monitoring/proxmox`) scrapes every Longhorn manager and pushes the metrics, labelled `cluster=<name>`, to the monitoring server's gateway at `MONITORING_SERVER` (in `cluster-settings`). The push password comes from Vault at `kube/<cluster>/monitoring`, field `MONITORING_PUSH_PASSWORD`. The alert rules live with the monitoring server's other rules.
 
 ## Secrets
 
