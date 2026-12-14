@@ -29,6 +29,10 @@ Apps write site details as placeholders, e.g. `host: it-tools.${CLUSTER_SUBDOMAI
 
 A literal `${...}` that must not be replaced is written `$${...}`.
 
+## Ingress
+
+On Proxmox clusters, MetalLB gives Traefik one LAN address (`INGRESS_IP` in `cluster-settings`), announced from one node at a time and moved if that node goes down. Traefik runs on every node and serves every app's Ingress, with a wildcard certificate for `*.${CLUSTER_SUBDOMAIN}.${DOMAIN}` from cert-manager (Let's Encrypt, Cloudflare DNS challenge; token from Vault at `kube/<cluster>/cert-manager`, field `CLOUDFLARE_API_TOKEN`). Point a wildcard DNS record for that subdomain at `INGRESS_IP`.
+
 ## Secrets
 
 Apps read secrets through ExternalSecrets that name the ClusterSecretStore `vault` and a Vault path. Every cluster has a store with that name, so an app's ExternalSecrets are the same on every cluster.

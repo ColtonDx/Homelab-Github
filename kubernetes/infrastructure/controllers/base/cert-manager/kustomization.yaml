@@ -1,0 +1,8 @@
+---
+# cert-manager, which gets and renews the clusters' TLS certificates
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml
