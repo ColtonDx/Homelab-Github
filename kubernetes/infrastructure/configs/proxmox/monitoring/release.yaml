@@ -1,0 +1,73 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file
+# One replica: every target is scraped once, from wherever it runs. Metrics carry cluster=<name> and arrive with job="longhorn"
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: alloy
+  namespace: monitoring
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: alloy
+      version: 1.16.0
+      sourceRef:
+        kind: HelmRepository
+        name: grafana
+        namespace: flux-system
+  values:
+    controller:
+      type: deployment
+      replicas: 1
+    alloy:
+      extraEnv:
+        - name: PUSH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: monitoring-push
+              key: password
+      configMap:
+        content: |
+          // Every Longhorn manager reports the volumes and disks on its own node, so each one is scraped
+          discovery.kubernetes "longhorn" {
+            role = "pod"
+            namespaces {
+              names = ["longhorn-system"]
+            }
+            selectors {
+              role  = "pod"
+              label = "app=longhorn-manager"
+            }
+          }
+
+          discovery.relabel "longhorn" {
+            targets = discovery.kubernetes.longhorn.targets
+            rule {
+              source_labels = ["__meta_kubernetes_pod_container_port_number"]
+              regex         = "9500"
+              action        = "keep"
+            }
+            rule {
+              source_labels = ["__meta_kubernetes_pod_node_name"]
+              target_label  = "node"
+            }
+          }
+
+          prometheus.scrape "longhorn" {
+            targets    = discovery.relabel.longhorn.output
+            job_name   = "longhorn"
+            forward_to = [prometheus.remote_write.server.receiver]
+          }
+
+          // The monitoring server's HTTPS gateway, with the same push user as the hosts' Alloy
+          prometheus.remote_write "server" {
+            external_labels = { cluster = "${CLUSTER_NAME}" }
+            endpoint {
+              url = "https://${MONITORING_SERVER}:9090/api/v1/write"
+              basic_auth {
+                username = "push"
+                password = sys.env("PUSH_PASSWORD")
+              }
+            }
+          }

@@ -8,3 +8,4 @@ resources:
   - vault-auth-delegator.yaml
   - ingress-address.yaml
   - wildcard-certificate.yaml
+  - monitoring

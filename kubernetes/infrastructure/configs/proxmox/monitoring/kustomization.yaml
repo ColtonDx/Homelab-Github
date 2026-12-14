@@ -1,0 +1,9 @@
+---
+# Alloy, which scrapes the cluster's metrics and pushes them to the monitoring server, where the alert rules live
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - push-password.yaml
+  - repository.yaml
+  - release.yaml
