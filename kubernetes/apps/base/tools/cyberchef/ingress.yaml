@@ -3,20 +3,19 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: it-tools
-  namespace: it-tools
+  name: cyberchef
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
 spec:
   rules:
-    - host: it-tools.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+    - host: cyberchef.${CLUSTER_SUBDOMAIN}.${DOMAIN}
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: it-tools
+                name: cyberchef
                 port:
                   number: 80
