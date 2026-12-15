@@ -242,10 +242,10 @@
             description: Encode, decode and analyse data
             siteMonitor: https://cyberchef.{{ kube_domain }}
         - withoutBG:
-            href: https://withoutbg.{{ docker_domain }}
+            href: https://withoutbg.{{ kube_domain }}
             icon: {{ icons_url }}/sh-withoutbg.png
-            server: my-docker
-            container: withoutbg
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://withoutbg.{{ kube_domain }}
         - Worksuite:
             href: https://worksuite.{{ docker_domain }}
             icon: {{ icons_url }}/mdi-briefcase-outline.svg
