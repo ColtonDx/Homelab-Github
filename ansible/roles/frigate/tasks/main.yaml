@@ -17,6 +17,38 @@
       frigate_rtsp_password (from Vault), plus the viewer account when frigate_restream_port is set (user name of letters, digits, . and _, not admin or the camera account; password of 12 or more characters), before applying this role.
     quiet: true
 
+# Debian's cloud kernel has no GPU drivers, so a GPU host runs the standard kernel; it takes over at the next reboot
+- name: Switch to the standard kernel for the GPU
+  when:
+    - frigate_gpu | bool
+  block:
+    - name: Install the standard kernel
+      ansible.builtin.apt:
+        name: linux-image-amd64
+        state: present
+
+    - name: List the installed packages
+      ansible.builtin.package_facts:
+
+    # Otherwise the boot menu keeps starting the cloud kernel, which sorts first; apt runs non-interactively, so Debian removes even the running one without asking
+    - name: Remove the cloud kernel
+      ansible.builtin.apt:
+        name: "{{ ansible_facts.packages.keys() | select('match', '^linux-image-(.*-)?cloud-amd64$') | list }}"
+        state: absent
+        purge: true
+      when: ansible_facts.packages.keys() | select('match', '^linux-image-(.*-)?cloud-amd64$') | list | length > 0
+
+# Uses the GPU only once its device exists, so adding a GPU never breaks a running Frigate
+- name: Check for the GPU
+  ansible.builtin.stat:
+    path: "{{ frigate_gpu_device }}"
+  register: frigate_gpu_stat
+  when: frigate_gpu | bool
+
+- name: Decide whether Frigate uses the GPU
+  ansible.builtin.set_fact:
+    frigate_gpu_active: "{{ frigate_gpu | bool and frigate_gpu_stat.stat.exists | default(false) }}"
+
 - name: Install the NFS client
   ansible.builtin.apt:
     name: nfs-common

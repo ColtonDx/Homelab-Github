@@ -63,3 +63,9 @@ frigate_internal_port: 5000
 
 # Time zone for timestamps and recording folders
 frigate_timezone: Etc/UTC
+
+# An Intel GPU passed through to the VM, for object detection (OpenVINO) and video decoding (VAAPI); false uses the CPU for both
+# When true, the standard Debian kernel replaces the cloud kernel (which has no GPU drivers) and takes over at the next reboot;
+# Frigate keeps using the CPU until the GPU's device (frigate_gpu_device) appears, and the next run after that switches to it
+frigate_gpu: false
+frigate_gpu_device: /dev/dri/renderD128

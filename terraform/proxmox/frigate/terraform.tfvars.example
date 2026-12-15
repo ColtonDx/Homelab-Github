@@ -4,4 +4,4 @@ template_name = "ubuntu-cloud-template"
 storage_pool  = "local-zfs"
 ip_address    = "192.0.2.42"
 gateway       = "192.0.2.1"
-
+gpu_mapping   = ""

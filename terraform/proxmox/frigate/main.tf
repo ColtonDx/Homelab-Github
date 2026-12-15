@@ -67,7 +67,7 @@ resource "proxmox_vm_qemu" "frigate" {
   cpu {
     cores   = var.cores
     sockets = 1
-    # A fixed CPU model every node supports, so the VM can live-migrate between hosts with different CPUs ("host" cannot)
+    # A fixed CPU model every node supports, so the VM could move between hosts with different CPUs ("host" cannot); a passed-through GPU still pins it
     type = "x86-64-v3"
     numa = false
   }
@@ -99,6 +99,17 @@ resource "proxmox_vm_qemu" "frigate" {
           replicate = false
         }
       }
+    }
+  }
+
+  # The node's GPU, by its cluster resource mapping, for detection and video decoding; ties the VM to that node (no live migration)
+  dynamic "pci" {
+    for_each = var.gpu_mapping != "" ? [var.gpu_mapping] : []
+    content {
+      id         = 0
+      mapping_id = pci.value
+      pcie       = false
+      rombar     = true
     }
   }
 
