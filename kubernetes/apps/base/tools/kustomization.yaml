@@ -6,6 +6,7 @@ kind: Kustomization
 namespace: tools
 resources:
   - namespace.yaml
+  - quota.yaml
   - cyberchef
   - it-tools
   - withoutbg

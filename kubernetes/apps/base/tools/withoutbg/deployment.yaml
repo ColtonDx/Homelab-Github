@@ -16,6 +16,9 @@ spec:
       labels:
         app: withoutbg
     spec:
+      # Up to 3 GiB while it removes a background, so it runs only on nodes labelled for that (talos_node.labels in the inventory)
+      nodeSelector:
+        node-size: large
       automountServiceAccountToken: false # No reason to talk to the Kubernetes API
       securityContext: # The image runs as root on port 80; here it runs as nobody on 8080 instead
         runAsNonRoot: true
