@@ -19,6 +19,11 @@ services:
       # The RTSP restream, behind go2rtc's login; limit who reaches it with the host firewall
       - "{{ frigate_restream_port }}:8554"
 {% endif %}
+{% if frigate_gpu_active | default(false) %}
+    # The GPU, for detection and video decoding
+    devices:
+      - {{ frigate_gpu_device }}:{{ frigate_gpu_device }}
+{% endif %}
     volumes:
       - ./config:/config
       - {{ frigate_media_dir }}:/media/frigate

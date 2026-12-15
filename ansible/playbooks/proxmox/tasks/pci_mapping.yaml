@@ -1,0 +1,44 @@
+---
+# PCI resource mappings: named host devices (e.g. a GPU) that VMs pass through by name, which works for any user with Mapping.Use; raw device addresses need root@pam
+# Mappings are cluster-wide config, so they are set once from the first node; mappings not listed are left alone
+# Inventory: proxmox_pci_mappings, a list of {id, description, devices: [{node, path, id, subsystem_id, iommugroup}]}; the Proxmox UI's
+# Datacenter > Resource Mappings or the node's hardware list shows each device's values; unset skips this step
+
+- name: Configure the PCI resource mappings
+  when: proxmox_pci_mappings | default([]) | length > 0
+  run_once: true
+  block:
+    - name: Read the existing PCI mappings
+      ansible.builtin.command:
+        argv: [pvesh, get, /cluster/mapping/pci, --output-format, json]
+      register: proxmox_pci_existing
+      changed_when: false
+      check_mode: false
+
+    # Each device as Proxmox's map string; its parts are sorted before comparing, since Proxmox may store them in another order
+    - name: Create or update each mapping
+      ansible.builtin.command:
+        argv: >-
+          {{ (['pvesh', 'create', '/cluster/mapping/pci', '--id', item.id] if proxmox_pci_current is none
+              else ['pvesh', 'set', '/cluster/mapping/pci/' ~ item.id])
+             + ['--description', item.description | default('')]
+             + proxmox_pci_args }}
+      loop: "{{ proxmox_pci_mappings }}"
+      loop_control:
+        label: "{{ item.id }}"
+      vars:
+        proxmox_pci_current: "{{ proxmox_pci_existing.stdout | from_json | selectattr('id', 'equalto', item.id) | first | default(none) }}"
+        proxmox_pci_wanted: >-
+          {{ (item.devices | map(attribute='id') | map('regex_replace', '^', 'id='))
+             | zip(item.devices | map(attribute='iommugroup') | map('string') | map('regex_replace', '^', 'iommugroup='),
+                   item.devices | map(attribute='node') | map('regex_replace', '^', 'node='),
+                   item.devices | map(attribute='path') | map('regex_replace', '^', 'path='),
+                   item.devices | map(attribute='subsystem_id') | map('regex_replace', '^', 'subsystem-id='))
+             | map('join', ',') | list }}
+        proxmox_pci_args: "{{ ['--map'] | product(proxmox_pci_wanted) | flatten }}"
+        proxmox_pci_norm: "{{ proxmox_pci_wanted | map('split', ',') | map('sort') | map('join', ',') | sort }}"
+        proxmox_pci_have: "{{ (proxmox_pci_current.map | default([])) | map('split', ',') | map('sort') | map('join', ',') | sort }}"
+      when: >-
+        proxmox_pci_current is none or proxmox_pci_norm != proxmox_pci_have
+        or (proxmox_pci_current.description | default('')) != (item.description | default(''))
+      changed_when: true

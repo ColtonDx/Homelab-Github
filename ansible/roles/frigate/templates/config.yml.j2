@@ -19,11 +19,17 @@ auth:
 tls:
   enabled: true
 
-# OpenVINO's bundled SSDLite model on the CPU, which Frigate recommends over its plain CPU detector
+# OpenVINO's bundled SSDLite model, on the GPU when the VM has one, else on the CPU (which Frigate recommends over its plain CPU detector)
 detectors:
   ov:
     type: openvino
-    device: CPU
+    device: {{ 'GPU' if frigate_gpu_active | default(false) else 'CPU' }}
+{% if frigate_gpu_active | default(false) %}
+
+# Every camera's video is decoded on the GPU (Intel VAAPI)
+ffmpeg:
+  hwaccel_args: preset-vaapi
+{% endif %}
 
 model:
   width: 300
