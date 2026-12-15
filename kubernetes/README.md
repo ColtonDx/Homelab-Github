@@ -36,7 +36,7 @@ On Proxmox clusters, MetalLB gives Traefik one LAN address (`INGRESS_IP` in `clu
 
 ## Storage
 
-On Proxmox clusters, Longhorn is the default StorageClass: each volume keeps a replica on three nodes, on the data disk Talos mounts at `/var/mnt/longhorn`. Its UI has no ingress; reach it with `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80`. Backups are not set up yet.
+On Proxmox clusters, Longhorn is the default StorageClass: each volume keeps a replica on three nodes, on the data disk Talos mounts at `/var/mnt/longhorn`. Its UI has no ingress; reach it with `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80`. Every volume is backed up each night to the S3 bucket `LONGHORN_BACKUP_BUCKET` at `S3_ENDPOINT` / `S3_REGION` (in `cluster-settings`), keeping 14; the S3 key comes from Vault at `kube/<cluster>/longhorn`, fields `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`infrastructure/configs/proxmox/longhorn`).
 
 ## Monitoring
 
