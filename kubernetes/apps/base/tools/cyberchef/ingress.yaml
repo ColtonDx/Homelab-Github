@@ -7,6 +7,9 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    # Uptime Kuma check for this app (name unique across Kuma), at the rule's host; same as Kuma.Name on a compose app
+    uptime-kuma/name: CyberChef
+    uptime-kuma/group: Kubernetes
 spec:
   rules:
     - host: cyberchef.${CLUSTER_SUBDOMAIN}.${DOMAIN}
