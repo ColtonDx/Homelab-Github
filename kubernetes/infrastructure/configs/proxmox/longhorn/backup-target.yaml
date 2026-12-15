@@ -1,0 +1,11 @@
+---
+# Longhorn's default backup target (it creates this object itself; these fields are set from here). Path-style S3, as Garage and MinIO need
+apiVersion: longhorn.io/v1beta2
+kind: BackupTarget
+metadata:
+  name: default
+  namespace: longhorn-system
+spec:
+  backupTargetURL: "s3://${LONGHORN_BACKUP_BUCKET}@${S3_REGION}/"
+  credentialSecret: longhorn-backup
+  pollInterval: 5m0s
