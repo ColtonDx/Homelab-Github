@@ -53,6 +53,7 @@ Apps are grouped by kind, one namespace per group: `apps/base/<group>/` holds th
 1. Create `apps/base/<group>/<app>/` with its manifests or HelmRelease, without a namespace, using placeholders for anything site-specific.
 2. Add the app's folder to the group's `kustomization.yaml`.
 3. For a new group, add `../base/<group>` to `apps/<cluster>/kustomization.yaml` for each cluster that should run it.
+4. Give a web app's Ingress the annotations `uptime-kuma/name` (unique across Kuma) and `uptime-kuma/group`, the Kubernetes counterpart of a compose app's `Kuma.Name` label. The Uptime Kuma sync does not read them yet; until it does, add the check to `kuma_manual_monitors`.
 
 ## Bootstrapping a cluster
 
