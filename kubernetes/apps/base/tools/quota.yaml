@@ -1,0 +1,11 @@
+---
+# A ceiling on the whole group's memory, so the tools together can't starve a node; every pod here must set memory requests and limits.
+# Sized for each app's limit plus one app mid-update (two copies of the largest while it rolls)
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: tools-memory
+spec:
+  hard:
+    requests.memory: 3Gi
+    limits.memory: 8Gi
