@@ -2,7 +2,7 @@
 # Shared by init-cluster.yaml and bootstrap-secrets.yaml: builds the node list from the talos_cluster group, loads the secrets bundle, and writes a talosconfig into a private work folder
 # Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; Vault: SECRETS_YAML at talos (vault_talos_path renames it), the one piece of Talos state kept anywhere
 # talos_generate_secrets=true creates the bundle when Vault has none, which means a brand-new cluster identity; without it a missing bundle stops the run
-# Settings: vars/cluster.yaml's committed defaults, overridden by the group's talos dict; per host: ansible_host, optional talos_role and a talos_node dict of overrides
+# Settings: vars/cluster.yaml's committed defaults, overridden by the group's talos dict; per host: ansible_host, optional talos_role and a talos_node dict of overrides (including labels, a dict of Kubernetes node labels)
 # talos_access_image=true also resolves the install image: talos.install_image if set, otherwise an Image Factory ID for the extensions
 # Sets: talos_cfg, talos_work (removed by the caller), talos_nodes with defaults filled in, talos_controlplane_nodes, talos_worker_nodes, talos_first_address, talos_install_image when asked
 
