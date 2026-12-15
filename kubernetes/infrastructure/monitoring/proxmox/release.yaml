@@ -48,6 +48,15 @@ spec:
               regex         = "9500"
               action        = "keep"
             }
+            // Each manager's series are told apart by the node it runs on and its pod; without these the three managers' up and cluster-wide series collide
+            rule {
+              source_labels = ["__meta_kubernetes_pod_node_name"]
+              target_label  = "instance"
+            }
+            rule {
+              source_labels = ["__meta_kubernetes_pod_name"]
+              target_label  = "pod"
+            }
           }
 
           prometheus.scrape "longhorn" {
