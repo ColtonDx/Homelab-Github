@@ -6,3 +6,4 @@ resources:
   - backup-credentials.yaml
   - backup-target.yaml
   - recurring-backup.yaml
+  - db-storage-class.yaml
