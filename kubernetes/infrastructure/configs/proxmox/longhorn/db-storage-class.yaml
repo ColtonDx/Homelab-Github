@@ -1,0 +1,15 @@
+---
+# For CloudNativePG databases: one Longhorn replica on the database pod's own node, since Postgres replicates to its other instances itself
+# (Longhorn's default three replicas would store every write up to nine times). Created where the pod is scheduled, so the data stays local
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-db
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+# Deleting a database cluster leaves its volumes behind, so a mistake can be undone; remove them by hand once sure
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  numberOfReplicas: "1"
+  dataLocality: strict-local

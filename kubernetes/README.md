@@ -38,6 +38,14 @@ On Proxmox clusters, MetalLB gives Traefik one LAN address (`INGRESS_IP` in `clu
 
 On Proxmox clusters, Longhorn is the default StorageClass: each volume keeps a replica on three nodes, on the data disk Talos mounts at `/var/mnt/longhorn`. Its UI has no ingress; reach it with `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80`. Every volume is backed up each night to the S3 bucket `LONGHORN_BACKUP_BUCKET` at `S3_ENDPOINT` / `S3_REGION` (in `cluster-settings`), keeping 14; the S3 key comes from Vault at `kube/<cluster>/longhorn`, fields `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`infrastructure/configs/proxmox/longhorn`).
 
+## Databases
+
+CloudNativePG (`infrastructure/controllers/base/cloudnative-pg`) runs Postgres for apps that need it, with the Barman Cloud plugin for backups to S3. The operator watches every namespace; each app gets its own `Cluster` in its own namespace, never a shared one, so a failure, restore or upgrade touches one app only.
+
+- Critical apps run 3 instances with synchronous replication; low-stakes apps run 1.
+- On Proxmox clusters, database volumes use the `longhorn-db` StorageClass: one Longhorn replica on the pod's own node, since Postgres keeps its own copies on the other instances.
+- Each database is backed up to S3 by the plugin (point-in-time restore) and also dumped nightly with `pg_dump`, so it can be restored into any plain Postgres without Kubernetes.
+
 ## Monitoring
 
 On Proxmox clusters, Alloy (`infrastructure/monitoring/proxmox`) scrapes every Longhorn manager and pushes the metrics, labelled `cluster=<name>`, to the monitoring server's gateway at `MONITORING_SERVER` (in `cluster-settings`). The push password comes from Vault at `kube/<cluster>/monitoring`, field `MONITORING_PUSH_PASSWORD`. The alert rules live with the monitoring server's other rules.
