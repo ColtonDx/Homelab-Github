@@ -220,11 +220,16 @@
             icon: {{ icons_url }}/sh-zigbee.png
     - Productivity:
         - Omnitools:
-            href: https://omnitools.{{ docker_domain }}/
+            href: https://omnitools.{{ kube_domain }}/
             icon: {{ icons_url }}/sh-omnitools.png
-            server: my-docker
-            container: omnitools
             description: PDF and Image Tools
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://omnitools.{{ kube_domain }}
+        - Excalidraw:
+            href: https://excalidraw.{{ kube_domain }}
+            icon: {{ icons_url }}/sh-excalidraw.png
+            description: Whiteboard and diagrams
+            siteMonitor: https://excalidraw.{{ kube_domain }}
         - Cryptpad:
             href: https://cryptpad.{{ docker_domain }}
             icon: {{ icons_url }}/sh-cryptpad.png

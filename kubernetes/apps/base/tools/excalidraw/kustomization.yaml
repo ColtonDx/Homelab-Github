@@ -1,0 +1,9 @@
+---
+# Excalidraw: a stateless whiteboard; drawings stay in the browser unless exported
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
