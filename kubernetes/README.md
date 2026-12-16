@@ -45,6 +45,7 @@ CloudNativePG (`infrastructure/controllers/base/cloudnative-pg`) runs Postgres f
 - Critical apps run 3 instances with synchronous replication; low-stakes apps run 1.
 - On Proxmox clusters, database volumes use the `longhorn-db` StorageClass: one Longhorn replica on the pod's own node, since Postgres keeps its own copies on the other instances.
 - Each database is backed up to S3 by the plugin (point-in-time restore) and also dumped nightly with `pg_dump`, so it can be restored into any plain Postgres without Kubernetes.
+- Backups go to the bucket `CNPG_BACKUP_BUCKET` at `S3_ENDPOINT` / `S3_REGION` (in `cluster-settings`), under one prefix per app (`<app>/` for base backups and WAL, `dumps/<app>/` for the dumps); the S3 key comes from Vault at `kube/<cluster>/cloudnative-postgres`, fields `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. `apps/base/2fauth/database` is the pattern to copy.
 
 ## Monitoring
 

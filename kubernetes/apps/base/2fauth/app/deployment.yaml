@@ -1,0 +1,124 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: twofauth
+  labels:
+    app: twofauth
+spec:
+  # One copy: 2FAuth upgrades its database on every start and keeps its sign-in keys on its own disk, so two copies at once are unsafe.
+  # If its node fails, Kubernetes starts it on another node (see tolerations); the data itself is in the three-instance database
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk and run the database upgrade
+    type: Recreate
+  selector:
+    matchLabels:
+      app: twofauth
+  template:
+    metadata:
+      labels:
+        app: twofauth
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # The image's own unprivileged user; the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: twofauth
+          # Tag and digest, so an upgrade is a reviewed change to this file
+          image: 2fauth/2fauth:9.1.0@sha256:7560d3d5e7a35c2d1b7751b52ee7d10df8e53961cd5f6a1f72e2fdf41eeb57a2
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: APP_NAME
+              value: 2FAuth
+            - name: APP_ENV
+              value: production
+            - name: APP_URL
+              value: https://2fauth.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: twofauth-app-key
+                  key: APP_KEY
+            # Traefik's address changes with its pod, so trust the forwarded headers from any proxy; only Traefik can reach this pod's port
+            - name: TRUSTED_PROXIES
+              value: "*"
+            - name: LOG_CHANNEL
+              value: stderr
+            # The database: CloudNativePG's read-write service always points at the current primary
+            - name: DB_CONNECTION
+              value: pgsql
+            - name: DB_HOST
+              value: twofauth-db-rw
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_DATABASE
+              value: twofauth
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: twofauth-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: twofauth-db-app
+                  key: password
+            # Sign-ins are kept in the database, so a restart or move to another node does not log anyone out
+            - name: SESSION_DRIVER
+              value: database
+            - name: CACHE_DRIVER
+              value: file
+            - name: MAIL_MAILER
+              value: log
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Not read-only: the image writes its caches inside the app folder at start
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # The first start upgrades the database; allow it up to 5 minutes
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 10
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: data
+              mountPath: /2fauth
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: twofauth-data

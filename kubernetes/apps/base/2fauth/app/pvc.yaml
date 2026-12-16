@@ -1,0 +1,13 @@
+---
+# The app's own files: uploaded icons, its sign-in token keys and its install marker. Small, on Longhorn's default three copies,
+# so it follows the app to whichever node it moves to
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: twofauth-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi

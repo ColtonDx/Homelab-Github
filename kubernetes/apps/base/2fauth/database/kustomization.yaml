@@ -1,0 +1,9 @@
+# The app's Postgres: the cluster itself, where its backups go, the nightly backup and the nightly portable dump
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - backup-credentials.yaml
+  - object-store.yaml
+  - cluster.yaml
+  - scheduled-backup.yaml
+  - dump.yaml
