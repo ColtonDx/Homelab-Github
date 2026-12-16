@@ -20,9 +20,13 @@
               - talos_upgrade in ['talos', 'kubernetes']
             fail_msg: "talos_upgrade must be talos or kubernetes, not {{ talos_upgrade }}."
 
-        # Loads the bundle, resolves the install image for talos_version and writes a talosconfig
+        # Loads the bundle, resolves the install image for talos_version and writes a talosconfig; it only writes the run's own
+        # work folder, so it runs in check mode too, letting a dry run read the nodes
         - name: Prepare access to the cluster
-          ansible.builtin.include_tasks: tasks/talos_access.yaml
+          ansible.builtin.include_tasks:
+            file: tasks/talos_access.yaml
+            apply:
+              check_mode: false
           vars:
             talos_access_image: true
 
