@@ -1,0 +1,89 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omnitools
+  labels:
+    app: omnitools
+spec:
+  # One copy. If its node fails, Kubernetes starts a new one on another node (see tolerations below)
+  replicas: 1
+  strategy: # An update starts the new copy and waits for it to be ready before stopping the old one
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: omnitools
+  template:
+    metadata:
+      labels:
+        app: omnitools
+    spec:
+      automountServiceAccountToken: false # Static pages only: no reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # nginx runs as the image's own nginx user (101) instead of root
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: omnitools
+          # Tag and digest, so an upgrade is a reviewed change to this file
+          image: iib0011/omni-tools:latest@sha256:1163e7de66830e3de6a1ec6ae89b7eba1d5a4e1bcbaf36d44752086b8aa930b1
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe: # Only receive traffic once nginx answers
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe: # Restart a hung web server
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "20m"
+            limits:
+              memory: "128Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: nginx-site # Site config listening on 8080
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: nginx-cache # nginx's temp files
+              mountPath: /var/cache/nginx
+            - name: run # nginx's pid file
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: nginx-site
+          configMap:
+            name: omnitools-nginx
+        - name: nginx-cache
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -8,5 +8,7 @@ resources:
   - namespace.yaml
   - quota.yaml
   - cyberchef
+  - excalidraw
   - it-tools
+  - omnitools
   - withoutbg
