@@ -1,0 +1,53 @@
+---
+# Upgrades one node's Talos for upgrade.yaml and waits until the cluster is whole again
+# Needs: talos_upgrade_node (a talos_nodes entry), talos_work (with talosconfig and kubeconfig), talos_install_image, talos_first_address, talos_health_args
+
+# A volume still rebuilding its copies after the last node came back would lose one more; wait until every attached volume is healthy
+- name: "Wait for Longhorn's volumes before {{ talos_upgrade_node.name }}"
+  ansible.builtin.command:
+    argv: [kubectl, get, volumes.longhorn.io, --namespace, longhorn-system, --output, json]
+  environment:
+    KUBECONFIG: "{{ talos_work }}/kubeconfig"
+  register: talos_longhorn_volumes
+  until: >-
+    talos_longhorn_volumes.rc == 0 and
+    (talos_longhorn_volumes.stdout | from_json)['items'] | selectattr('status.state', 'equalto', 'attached')
+    | rejectattr('status.robustness', 'equalto', 'healthy') | list | length == 0
+  retries: 60
+  delay: 30
+  changed_when: false
+
+# Cordons and drains the node, installs the new image, reboots and waits until the node answers again
+- name: "Upgrade {{ talos_upgrade_node.name }}"
+  ansible.builtin.command:
+    argv:
+      - talosctl
+      - --talosconfig
+      - "{{ talos_work }}/talosconfig"
+      - --nodes
+      - "{{ talos_upgrade_node.address }}"
+      - upgrade
+      - --image
+      - "{{ talos_install_image }}"
+      - --timeout
+      - 30m
+  changed_when: true
+
+# Proof the node really runs the new version, not just that the command returned
+- name: "Read the Talos version of {{ talos_upgrade_node.name }}"
+  ansible.builtin.command:
+    argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_upgrade_node.address }}", version]
+  register: talos_upgraded_version
+  changed_when: false
+
+- name: "Require the new version on {{ talos_upgrade_node.name }}"
+  ansible.builtin.assert:
+    that:
+      - (talos_upgraded_version.stdout | regex_findall('Tag:\s+(\S+)') | last) == talos_cfg.talos_version
+    fail_msg: "{{ talos_upgrade_node.name }} came back on {{ talos_upgraded_version.stdout | regex_findall('Tag:\\s+(\\S+)') | last }}, not {{ talos_cfg.talos_version }}; stopping before the next node."
+
+# The next node is only touched once this one is back in the cluster, so the cluster never loses more than one node at a time
+- name: "Wait for the cluster after upgrading {{ talos_upgrade_node.name }}"
+  ansible.builtin.command:
+    argv: "{{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health', '--wait-timeout', '15m'] + talos_health_args }}"
+  changed_when: false

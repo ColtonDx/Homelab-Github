@@ -59,13 +59,19 @@
       "matchFileNames": ["ansible/roles/*/defaults/main.yaml"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "Ansible role versions (minor, patch and digests)"
+    },
+    {
+      "description": "Talos and Kubernetes versions: their own pull requests, minor separate from patch; merging changes nothing live until the Talos | Upgrade template runs",
+      "matchFileNames": ["ansible/playbooks/talos/vars/cluster.yaml"],
+      "separateMinorPatch": true,
+      "groupName": null
     }
   ],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Versions pinned in Ansible role defaults, each marked by a '# renovate: datasource=... depName=...' comment on the line above",
-      "managerFilePatterns": ["/^ansible/roles/[^/]+/defaults/main\\.yaml$/"],
+      "description": "Versions pinned in Ansible role defaults and the Talos cluster settings, each marked by a '# renovate: datasource=... depName=...' comment on the line above",
+      "managerFilePatterns": ["/^ansible/roles/[^/]+/defaults/main\\.yaml$/", "/^ansible/playbooks/talos/vars/cluster\\.yaml$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n[a-z0-9_]+: \"(?<currentValue>[^\"@:\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\"\\n",
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n[a-z0-9_]+: \"[^\"\\s]+:(?<currentValue>[^\"@:\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"\\n"
