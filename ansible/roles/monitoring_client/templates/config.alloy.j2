@@ -80,6 +80,22 @@ loki.write "server" {
   }
 }
 
+// Masks the password in any URL with a login (scheme://user:password@host) before logs leave the host
+loki.process "redact" {
+  forward_to = [loki.write.server.receiver]
+
+  stage.replace {
+    expression = `[a-zA-Z][a-zA-Z0-9+.-]*://[^:/@\s]+:([^@\s]+)@`
+    replace    = "****"
+  }
+
+  // and a password passed in a URL's query string (?password=...)
+  stage.replace {
+    expression = `(?i)[?&](?:password|passwd|pwd)=([^&\s"']+)`
+    replace    = "****"
+  }
+}
+
 // System logs from the journal, labelled by unit and level
 loki.relabel "journal" {
   forward_to = []
@@ -99,7 +115,7 @@ loki.source.journal "system" {
   max_age       = "12h"
   relabel_rules = loki.relabel.journal.rules
   labels        = { job = "journal" }
-  forward_to    = [loki.write.server.receiver]
+  forward_to    = [loki.process.redact.receiver]
 }
 {% if monitoring_client_ship_docker | bool %}
 
@@ -128,6 +144,6 @@ loki.source.docker "containers" {
   targets       = discovery.docker.containers.targets
   relabel_rules = discovery.relabel.containers.rules
   labels        = { job = "docker" }
-  forward_to    = [loki.write.server.receiver]
+  forward_to    = [loki.process.redact.receiver]
 }
 {% endif %}
