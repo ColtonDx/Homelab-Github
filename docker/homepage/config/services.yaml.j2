@@ -237,10 +237,10 @@
             container: cryptpad
             description: Secure Collaboration Docs
         - IT-Tools:
-            href: https://it-tools.{{ docker_domain }}
+            href: https://it-tools.{{ kube_domain }}
             icon: {{ icons_url }}/it-tools.png
-            server: my-docker
-            container: it-tools
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://it-tools.{{ kube_domain }}
         - CyberChef:
             href: https://cyberchef.{{ kube_domain }}
             icon: {{ icons_url }}/cyberchef.png
