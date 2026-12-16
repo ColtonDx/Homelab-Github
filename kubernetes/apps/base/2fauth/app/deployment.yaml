@@ -92,23 +92,27 @@ spec:
             # Not read-only: the image writes its caches inside the app folder at start
             capabilities:
               drop: ["ALL"]
-          startupProbe: # The first start upgrades the database; allow it up to 5 minutes
+          startupProbe: # The first start creates and upgrades the database; allow it up to 15 minutes
             httpGet:
               path: /up
               port: http
             periodSeconds: 10
-            failureThreshold: 30
+            timeoutSeconds: 5
+            failureThreshold: 90
+          # Each check waits up to 5s: the 1s default timed out under load and restarted a healthy app
           readinessProbe: # Only receive traffic once the app answers
             httpGet:
               path: /up
               port: http
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe: # Restart a hung app
             httpGet:
               path: /up
               port: http
             periodSeconds: 30
-            failureThreshold: 3
+            timeoutSeconds: 5
+            failureThreshold: 5
           resources:
             requests:
               memory: "128Mi"
