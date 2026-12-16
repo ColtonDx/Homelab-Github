@@ -1,0 +1,44 @@
+---
+# Three Postgres instances, one per node. A write is only confirmed once a second instance has it, so losing any one node loses no data;
+# if the primary's node fails, CloudNativePG promotes a replica within seconds
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: twofauth-db
+spec:
+  instances: 3
+  # Tag and digest, so a Postgres update is a reviewed change to this file
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202612140810-minimal-trixie@sha256:219bfbb7aba55a5bb19af7e4969aed6c8c88d1b6e86439a38df66ff3ce84fdcd
+  # No superuser login; the app gets its own user and database (secret twofauth-db-app)
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: twofauth
+      owner: twofauth
+  postgresql:
+    # Synchronous: one replica must confirm each write. With two replicas, one can be down without writes stopping
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+  # Never two instances on the same node
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  # One Longhorn copy per instance, on its own node: Postgres keeps the other copies itself
+  storage:
+    storageClass: longhorn-db
+    size: 2Gi
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 50m
+    limits:
+      memory: 512Mi
+  # WAL is archived continuously to the object store by the Barman Cloud plugin
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: twofauth-backups

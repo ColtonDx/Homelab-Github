@@ -24,3 +24,6 @@ spec:
     defaultSettings:
       # The data disk Talos mounts on every node (UserVolumeConfig longhorn in ansible/playbooks/talos)
       defaultDataPath: /var/mnt/longhorn
+      # When a node stops answering, force-delete its pods so their volumes can attach on another node; otherwise a
+      # single-copy app with a volume stays down until the node returns
+      nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod

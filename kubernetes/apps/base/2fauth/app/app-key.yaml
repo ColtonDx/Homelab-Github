@@ -1,0 +1,19 @@
+---
+# The app's encryption key (sessions, sign-in tokens and, when enabled, stored secrets), from Vault at kube/<cluster>/2fauth.
+# Losing it loses any data it encrypted, so it lives only in Vault (and Bitwarden)
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: twofauth-app-key
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: twofauth-app-key
+  data:
+    - secretKey: APP_KEY
+      remoteRef:
+        key: kube/${CLUSTER_NAME}/2fauth
+        property: APP_KEY
