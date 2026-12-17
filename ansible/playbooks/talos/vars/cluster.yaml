@@ -14,5 +14,8 @@ extensions:
   - siderolabs/iscsi-tools
   - siderolabs/util-linux-tools
   - siderolabs/qemu-guest-agent
+# Baked into the install image, so they apply from the next install or upgrade; the console dashboard costs a node ~0.1 CPU for a screen nobody watches
+kernel_args:
+  - talos.dashboard.disabled=1
 interface: ens18
 install_disk: /dev/sda
