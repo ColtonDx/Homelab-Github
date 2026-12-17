@@ -1,0 +1,10 @@
+---
+# The Vaultwarden app: its files, one copy of the web app, its address, and a nightly copy of its files
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - files-backup.yaml

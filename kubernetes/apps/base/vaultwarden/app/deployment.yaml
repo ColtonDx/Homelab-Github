@@ -1,0 +1,108 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vaultwarden
+  labels:
+    app: vaultwarden
+spec:
+  # One copy: its files (attachments, its key) sit on a disk only one node can attach.
+  # If its node fails, Kubernetes starts it on another node (see tolerations); the data itself is in the three-instance database
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vaultwarden
+  template:
+    metadata:
+      labels:
+        app: vaultwarden
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user instead of the image's default root; the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vaultwarden
+          # Tag and digest (the version the Docker stack runs), so an upgrade is a reviewed change to this file
+          image: vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # A port above 1024, which an unprivileged user may open
+            - name: ROCKET_PORT
+              value: "8080"
+            # Its public address, used in links, sign-in and the WebAuthn/passkey checks
+            - name: DOMAIN
+              value: https://vault.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            # The database: CloudNativePG's connection string, which points at the read-write service (always the current primary)
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-db-app
+                  key: uri
+            # Same as the Docker stack: no new sign-ups, and no ADMIN_TOKEN, which keeps the /admin page off
+            - name: SIGNUPS_ALLOWED
+              value: "false"
+            - name: LOG_LEVEL
+              value: warn
+            - name: EXTENDED_LOGGING
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only to its data disk and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # The first start creates the database tables; allow it up to 10 minutes
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vaultwarden-data
+        - name: tmp
+          emptyDir: {}
