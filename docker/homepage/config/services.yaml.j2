@@ -60,10 +60,10 @@
 
     - Identity:
         - 2Fauth:
-            href: https://2f.{{ docker_domain }}/accounts
+            href: https://2fauth.{{ kube_domain }}/accounts
             icon: {{ icons_url }}/mdi-shield-lock.svg
-            server: my-docker
-            container: 2fauth
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health page
+            siteMonitor: https://2fauth.{{ kube_domain }}/up
             description: Two Factor Authentication
         - Vaultwarden:
             href: https://vault.{{ docker_domain }}/
