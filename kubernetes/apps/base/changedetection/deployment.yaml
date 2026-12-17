@@ -1,0 +1,95 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: changedetection
+  labels:
+    app: changedetection
+spec:
+  # One copy: its data is files on a disk only one node can attach, and two copies would check every page twice.
+  # If its node fails, Kubernetes starts it on another node (see tolerations) and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: changedetection
+  template:
+    metadata:
+      labels:
+        app: changedetection
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user instead of the image's default root; the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: changedetection
+          # The project's own image (the Docker stack used linuxserver's, whose start-up needs root); tag and digest, so an
+          # upgrade is a reviewed change to this file. It reads the same data folder, so the Docker volume's contents copy across as they are
+          image: ghcr.io/dgtlmoon/changedetection.io:0.71.3@sha256:0f930879aec40b9b9d1d39b07136962393972c434f6b10b9e25046103c522480
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            # Its own address, used in the links its notifications send
+            - name: BASE_URL
+              value: https://changedetection.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: TZ
+              value: Etc/UTC
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only to its data folder and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # Loading a large watch list can take a while; allow it up to 5 minutes
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /datastore # The image's data folder (the Docker stack's /config)
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: changedetection-data
+        - name: tmp
+          emptyDir: {}

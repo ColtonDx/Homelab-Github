@@ -1,0 +1,12 @@
+---
+# Changedetection.io: watches web pages and reports when they change. One copy, its watch list and page history on one Longhorn volume
+# (three copies across the nodes, backed up nightly by Longhorn), so it follows the app to whichever node it moves to
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: changedetection
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
