@@ -20,6 +20,10 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    # Only L2 mode is used (the speaker answers ARP for the ingress address), so no BGP: the chart's default frr-k8s routing daemon on
+    # every node would only cost memory and CPU (it crash-looped here)
+    frrk8s:
+      enabled: false
     speaker:
       # Talos labels control-plane nodes to be left out of load balancers; when every node is a control plane, none would announce
       ignoreExcludeLB: true
