@@ -36,7 +36,7 @@ spec:
       containers:
         - name: bookstack
           # Tag and digest (the version the Docker stack runs), so an upgrade is a reviewed change to this file
-          image: lscr.io/linuxserver/bookstack:v26.09.3-ls300@sha256:5e44313f320a8a6f92f171b1beca4748f3e0a5110a4f4c19047cb4b4e43695a2
+          image: lscr.io/linuxserver/bookstack:v26.12.1-ls306@sha256:7d4ed5088c55a7c4c32cbd50619928bdbc8f928a7e266f8b5b2388cd38f4662c
           ports:
             - name: http
               containerPort: 80
