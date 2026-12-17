@@ -1,0 +1,105 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: powderroom
+  labels:
+    app: powderroom
+spec:
+  # One copy: SQLite on a disk only one node can attach. If its node fails, Kubernetes starts it on another node
+  # (see tolerations) and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: powderroom
+  template:
+    metadata:
+      labels:
+        app: powderroom
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user (the image names its user without a number); the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: powderroom
+          # Built by the development group in GitLab's registry (GITLAB_REGISTRY in cluster-settings); tracks latest like the Docker stack,
+          # pulled fresh whenever the app restarts
+          image: ${GITLAB_REGISTRY}/development/powderroom:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: TZ
+              value: America/Chicago
+            - name: SECRET_KEY # Signs session cookies
+              valueFrom:
+                secretKeyRef:
+                  name: powderroom
+                  key: SECRET_KEY
+            - name: ADMIN_PASSWORD # First administrator only; later changes are made in the app
+              valueFrom:
+                secretKeyRef:
+                  name: powderroom
+                  key: ADMIN_PASSWORD
+            - name: COOKIE_SECURE # Served over HTTPS by Traefik
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only to its data folder and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # Its start-up check and database setup; allow it up to 3 minutes
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp # gunicorn's worker files
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: powderroom-data
+        - name: tmp
+          emptyDir: {}

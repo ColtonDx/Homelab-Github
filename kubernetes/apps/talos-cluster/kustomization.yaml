@@ -6,5 +6,6 @@ resources:
   - ../base/2fauth
   - ../base/changedetection
   - ../base/cryptpad
+  - ../base/powderroom
   - ../base/tools
   - ../base/vaultwarden
