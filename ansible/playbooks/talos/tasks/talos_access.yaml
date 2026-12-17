@@ -3,7 +3,7 @@
 # Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; Vault: SECRETS_YAML at talos (vault_talos_path renames it), the one piece of Talos state kept anywhere
 # talos_generate_secrets=true creates the bundle when Vault has none, which means a brand-new cluster identity; without it a missing bundle stops the run
 # Settings: vars/cluster.yaml's committed defaults, overridden by the group's talos dict; per host: ansible_host, optional talos_role and a talos_node dict of overrides (including labels, a dict of Kubernetes node labels)
-# talos_access_image=true also resolves the install image: talos.install_image if set, otherwise an Image Factory ID for the extensions
+# talos_access_image=true also resolves the install image: talos.install_image if set, otherwise an Image Factory ID for the extensions and kernel_args
 # Sets: talos_cfg, talos_work (removed by the caller), talos_nodes with defaults filled in, talos_controlplane_nodes, talos_worker_nodes, talos_first_address, talos_install_image when asked
 
 # The nodes are the hosts of this inventory group; talos_group renames it
@@ -187,7 +187,7 @@
 - name: Resolve the install image
   when: talos_access_image | default(false) | bool
   block:
-    # Longhorn needs iscsi-tools and util-linux-tools, which only an install image can carry
+    # Longhorn needs iscsi-tools and util-linux-tools, which only an install image can carry; kernel_args ride in the same image
     - name: Get the Image Factory ID for the extensions
       ansible.builtin.uri:
         url: https://factory.talos.dev/schematics
@@ -195,7 +195,7 @@
         body_format: raw
         headers:
           Content-Type: application/yaml
-        body: "{{ {'customization': {'systemExtensions': {'officialExtensions': talos_cfg.extensions | default(['siderolabs/iscsi-tools', 'siderolabs/util-linux-tools'])}}} | to_nice_yaml }}"
+        body: "{{ {'customization': {'extraKernelArgs': talos_cfg.kernel_args | default([]), 'systemExtensions': {'officialExtensions': talos_cfg.extensions | default(['siderolabs/iscsi-tools', 'siderolabs/util-linux-tools'])}}} | to_nice_yaml }}"
         status_code: [200, 201]
       register: talos_schematic
       when: talos_cfg.install_image | default('') | length == 0
