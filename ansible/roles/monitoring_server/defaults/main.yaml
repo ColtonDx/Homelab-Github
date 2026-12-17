@@ -10,7 +10,7 @@ monitoring_server_loki_version: "3.7.11"
 # renovate: datasource=docker depName=prom/prometheus
 monitoring_server_prometheus_version: "v3.17.0"
 # renovate: datasource=docker depName=grafana/alloy
-monitoring_server_alloy_version: "v1.22.1"
+monitoring_server_alloy_version: "v1.23.0"
 # renovate: datasource=docker depName=prompve/prometheus-pve-exporter
 monitoring_server_pve_exporter_version: "3.12.0"
 # nginx for the gateway in front of Loki and Prometheus, pinned by digest
