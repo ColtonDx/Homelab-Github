@@ -1,0 +1,13 @@
+---
+# Everything CryptPad keeps: encrypted documents and uploads, accounts, its settings and customisations (one folder each on this volume).
+# Longhorn's default three copies, backed up nightly; grow it here if uploads outgrow it
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cryptpad-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi

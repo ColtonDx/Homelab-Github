@@ -1,0 +1,110 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cryptpad
+  labels:
+    app: cryptpad
+spec:
+  # One copy: its data is files on a disk only one node can attach. If its node fails, Kubernetes starts it on another node
+  # (see tolerations) and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cryptpad
+  template:
+    metadata:
+      labels:
+        app: cryptpad
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # The image's own unprivileged user (4001); the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 4001
+        runAsGroup: 4001
+        fsGroup: 4001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cryptpad
+          # Tag and digest (the version the Docker stack runs), so an upgrade is a reviewed change to this file
+          image: cryptpad/cryptpad:version-2026.10.1@sha256:b1129d954692e9b8a7d198e79d3080d3627051c95137bbf41a7d2683aa53305d
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # With these set, CryptPad builds its config from them at every start and listens on all interfaces
+            - name: CPAD_MAIN_DOMAIN
+              value: https://cryptpad.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: CPAD_SANDBOX_DOMAIN
+              value: https://sandbox-cryptpad.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # As upstream runs it: it writes only to the folders mounted below
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # The first start builds its files; allow it up to 5 minutes
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          # The same folders the Docker stack kept as volumes, as one folder each on the one disk
+          volumeMounts:
+            - { name: data, mountPath: /cryptpad/blob, subPath: blob }
+            - { name: data, mountPath: /cryptpad/block, subPath: block }
+            - { name: data, mountPath: /cryptpad/customize, subPath: customize }
+            - { name: data, mountPath: /cryptpad/data, subPath: data }
+            - { name: data, mountPath: /cryptpad/datastore, subPath: datastore }
+            # Rebuilt from the two addresses at every start, so it lives in memory
+            - { name: config, mountPath: /cryptpad/config }
+            - { name: tmp, mountPath: /tmp }
+            # Where the optional office editors would be installed; left off (as in the Docker stack), so these stay empty
+            - { name: onlyoffice-dist, mountPath: /cryptpad/www/common/onlyoffice/dist }
+            - { name: onlyoffice-conf, mountPath: /cryptpad/onlyoffice-conf }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: cryptpad-data
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir: {}
+        - name: onlyoffice-dist
+          emptyDir: {}
+        - name: onlyoffice-conf
+          emptyDir: {}
