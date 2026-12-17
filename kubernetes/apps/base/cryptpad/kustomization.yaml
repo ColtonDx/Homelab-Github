@@ -1,0 +1,12 @@
+---
+# CryptPad: end-to-end encrypted documents. One copy, its documents and accounts on one Longhorn volume (three copies across the nodes,
+# backed up nightly by Longhorn), so it follows the app to whichever node it moves to
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cryptpad
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml

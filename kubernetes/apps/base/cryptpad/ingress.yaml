@@ -1,0 +1,35 @@
+---
+# Flux fills in the hosts from the cluster's cluster-settings ConfigMap. CryptPad needs two addresses: the main one, and a sandbox one
+# that serves the editors from a separate origin (part of its security model); both go to the same app
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cryptpad
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # Uptime Kuma check for this app (name unique across Kuma), at the first rule's host; same as Kuma.Name on a compose app
+    uptime-kuma/name: CryptPad (Kubernetes)
+    uptime-kuma/group: Kubernetes
+spec:
+  rules:
+    - host: cryptpad.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cryptpad
+                port:
+                  number: 80
+    - host: sandbox-cryptpad.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cryptpad
+                port:
+                  number: 80
