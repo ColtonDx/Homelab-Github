@@ -66,10 +66,10 @@
             siteMonitor: https://2fauth.{{ kube_domain }}/up
             description: Two Factor Authentication
         - Vaultwarden:
-            href: https://vault.{{ docker_domain }}/
+            href: https://vault.{{ kube_domain }}/
             icon: {{ icons_url }}/sh-vaultwarden.png
             description: Password Manager
-            siteMonitor: https://vault.{{ docker_domain }}
+            siteMonitor: https://vault.{{ kube_domain }}/alive
 
 - Column 2:
     - Containers:
