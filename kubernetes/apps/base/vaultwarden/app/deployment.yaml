@@ -57,9 +57,9 @@ spec:
                 secretKeyRef:
                   name: vaultwarden-db-app
                   key: uri
-            # Sign-ups open only while the first account is created, then closed again; no ADMIN_TOKEN, which keeps the /admin page off
+            # Same as the Docker stack: no new sign-ups, and no ADMIN_TOKEN, which keeps the /admin page off
             - name: SIGNUPS_ALLOWED
-              value: "true"
+              value: "false"
             - name: LOG_LEVEL
               value: warn
             - name: EXTENDED_LOGGING
