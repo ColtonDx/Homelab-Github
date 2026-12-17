@@ -24,6 +24,11 @@ spec:
     # One copy per node, so whichever node holds the address has a Traefik to answer
     deployment:
       kind: DaemonSet
+    # Requests only, sized from its use at our traffic, so the scheduler counts it; no limits, so a burst is never throttled or killed
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
     service:
       annotations:
         metallb.io/address-pool: ingress
