@@ -3,7 +3,7 @@ services:
     hostname: postgres
     container_name: semaphore-postgres
     restart: unless-stopped
-    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
     networks:
       - default
     environment:
@@ -44,7 +44,7 @@ services:
     container_name: semaphore
     restart: unless-stopped
     # Pinned by digest to the version that was running; updates arrive as reviewed changes
-    image: semaphoreui/semaphore:v2.20.24@sha256:c547d31cba238bee4a9f2b5eec9d0f42b2d5ecb399377a2e63008500d74fbf3a
+    image: semaphoreui/semaphore:v2.20.26@sha256:354676eb4ccf7e0cf136a68bbe59d1bce1dce63d286af84cb212177eecb6e33e
     depends_on:
       - postgres
     networks:

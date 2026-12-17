@@ -3,7 +3,7 @@ services:
     container_name: gitlab-runner
     restart: unless-stopped
     # Pinned by digest to the version that was running; updates arrive as reviewed changes
-    image: gitlab/gitlab-runner:v19.6.2@sha256:0fa41ece7e48be5c2d3fc59339c172f85b0096dd7712d286045bf9cde116c2de
+    image: gitlab/gitlab-runner:v19.7.0@sha256:38e4920459df37a1ead36c8d02116c876e584134ce99bfe7dea2e50e7d81afdf
     environment:
       # GitLab's address, from docker_app_vars.gitlab-runner in the inventory
       - GITLAB_URL=${GITLAB_URL}
