@@ -1,0 +1,38 @@
+---
+# Writes only the running cluster's cluster-settings ConfigMap from the inventory's talos.cluster_vars: the plain settings Flux fills into
+# the apps. Touches no node, secret or Flux object, so a settings change does not need the full install. Check mode shows the difference
+# Environment and Vault: as tasks/talos_access.yaml (it reads the secrets bundle to make a short-lived admin kubeconfig)
+- name: Update the Talos cluster's settings
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    # The work folder holds the secrets bundle and an admin kubeconfig, so it is removed however the run ends
+    - name: Update the cluster settings
+      block:
+        # Loads the bundle and writes a talosconfig; it only writes the run's own work folder, so it runs in check mode too
+        - name: Prepare access to the cluster
+          ansible.builtin.include_tasks:
+            file: tasks/talos_access.yaml
+            apply:
+              check_mode: false
+
+        # An admin kubeconfig for the steps below, made fresh from the bundle rather than stored anywhere
+        - name: Fetch a kubeconfig
+          ansible.builtin.command:
+            argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_first_address }}", kubeconfig, "{{ talos_work }}/kubeconfig", --force]
+          changed_when: false
+          check_mode: false
+
+        - name: Write the cluster settings
+          ansible.builtin.include_tasks: tasks/cluster_settings.yaml
+
+      always:
+        # The secrets bundle and admin kubeconfig never outlive the run
+        - name: Remove the work folder
+          ansible.builtin.file:
+            path: "{{ talos_work }}"
+            state: absent
+          when: talos_work is defined
+          check_mode: false
