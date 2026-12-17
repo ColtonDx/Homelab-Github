@@ -1,0 +1,13 @@
+---
+# The app's own files: attachments, Sends, its sign-in token key and the website icon cache. On Longhorn's default three copies,
+# so it follows the app to whichever node it moves to
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vaultwarden-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

@@ -5,3 +5,4 @@ kind: Kustomization
 resources:
   - ../base/2fauth
   - ../base/tools
+  - ../base/vaultwarden

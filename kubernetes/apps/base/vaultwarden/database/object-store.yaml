@@ -1,0 +1,33 @@
+---
+# Where the database's backups go: base backups and the continuous WAL stream, under this app's own prefix in the bucket.
+# Together they restore the database to any moment in the last 14 days
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: vaultwarden-backups
+spec:
+  retentionPolicy: "14d"
+  configuration:
+    destinationPath: s3://${CNPG_BACKUP_BUCKET}/vaultwarden
+    endpointURL: ${S3_ENDPOINT}
+    s3Credentials:
+      accessKeyId:
+        name: backup-credentials
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: backup-credentials
+        key: AWS_SECRET_ACCESS_KEY
+      region:
+        name: backup-credentials
+        key: AWS_REGION
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  instanceSidecarConfiguration:
+    env:
+      # Only send the checksums S3-compatible stores like Garage understand (newer AWS clients add more by default)
+      - name: AWS_REQUEST_CHECKSUM_CALCULATION
+        value: when_required
+      - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+        value: when_required

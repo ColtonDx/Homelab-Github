@@ -3,6 +3,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: 2fauth
+  labels:
+    homelab.io/group: identity # Groups the sign-in apps (2FAuth, Vaultwarden), each still in its own namespace
 ---
 # Memory for any container that does not set its own (the backup plugin's sidecar, CloudNativePG's helper containers)
 apiVersion: v1
