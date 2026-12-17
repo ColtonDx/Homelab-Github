@@ -2,6 +2,7 @@
 # Upgrades the running Talos cluster to vars/cluster.yaml's versions: talos_upgrade=talos (default) moves each node's Talos to talos_version,
 # one node at a time; talos_upgrade=kubernetes moves Kubernetes to kubernetes_version (run it after Talos). Check mode reports what would change
 # Each node is drained first and only the next one starts once the cluster, etcd and Longhorn's volumes are healthy again
+# While nodes restart, the inventory's Kubernetes-group Uptime Kuma monitors sit in a maintenance window (Kuma login as uptime-kuma/tasks/connect_kuma.yaml)
 # Environment and Vault: as tasks/talos_access.yaml. The machine configs' install image catches up at the next init-cluster.yaml run (no reboot)
 - name: Upgrade the Talos cluster
   hosts: localhost
@@ -9,6 +10,9 @@
   gather_facts: false
   vars:
     talos_upgrade: talos
+    # The Uptime Kuma monitors silenced while nodes restart: the inventory's monitors in the Kubernetes group
+    talos_kuma_window_monitors: "{{ kuma_manual_monitors | default([]) | selectattr('group', 'defined') | selectattr('group', 'equalto', 'Kubernetes') | map(attribute='name') | list }}"
+    talos_kuma_window_title: "Talos upgrade ({{ talos_upgrade }})"
 
   tasks:
     # The work folder holds the secrets bundle and an admin kubeconfig, so it is removed however the run ends
@@ -85,6 +89,16 @@
                   {{ talos_outdated | map(attribute='name') | join(', ') or 'no nodes' }} to {{ talos_install_image }};
                   already on {{ talos_cfg.talos_version }}: {{ talos_nodes | map(attribute='name') | reject('in', talos_outdated | map(attribute='name') | list) | join(', ') or 'none' }}.
 
+            # Silences the cluster's app monitors while nodes restart, so a planned upgrade raises no alerts; closed again at the end
+            - name: Open a maintenance window for the cluster's apps
+              ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+              vars:
+                kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+                kuma_maintenance_monitors: "{{ talos_kuma_window_monitors }}"
+                kuma_maintenance_minutes: "{{ 30 * (talos_outdated | length) + 15 }}"
+                kuma_maintenance_description: "Talos upgrade of {{ talos_outdated | map(attribute='name') | join(', ') }}"
+              when: not ansible_check_mode and talos_outdated | length > 0 and talos_kuma_window_monitors | length > 0
+
             # In inventory order, each finished and healthy before the next
             - name: Upgrade the nodes one at a time
               ansible.builtin.include_tasks: tasks/upgrade_node.yaml
@@ -118,6 +132,15 @@
               ansible.builtin.debug:
                 var: talos_k8s_dry_run.stdout_lines
 
+            - name: Open a maintenance window for the cluster's apps
+              ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+              vars:
+                kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+                kuma_maintenance_monitors: "{{ talos_kuma_window_monitors }}"
+                kuma_maintenance_minutes: 45
+                kuma_maintenance_description: "Kubernetes upgrade to {{ talos_cfg.kubernetes_version }}"
+              when: not ansible_check_mode and talos_kuma_window_monitors | length > 0
+
             # Rolls each control plane component and every kubelet in turn; components already on the version are left alone
             - name: Upgrade Kubernetes
               ansible.builtin.command:
@@ -139,6 +162,14 @@
               when: not ansible_check_mode
 
       always:
+        # Ends the window as soon as the run is over, however it ended; a window left open ends by itself anyway
+        - name: Close the maintenance window
+          ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+          vars:
+            kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+            kuma_maintenance_state: absent
+          when: not ansible_check_mode and talos_kuma_window_monitors | length > 0
+
         # The secrets bundle, talosconfig and kubeconfig never outlive the run
         - name: Remove the work folder
           ansible.builtin.file:
