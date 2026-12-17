@@ -1,0 +1,43 @@
+---
+# Task file: writes the cluster-settings ConfigMap Flux substitutes into the apps (${DOMAIN}, ${GITLAB_REGISTRY}, ...), from the talos dict's
+# cluster_vars in the inventory plus CLUSTER_NAME. Plain settings, not secrets. Needs talos_cfg and talos_work (with a kubeconfig) from the caller.
+# Shows the difference first, so a check-mode run reports what a real run would change
+
+- name: Build the cluster settings
+  ansible.builtin.set_fact:
+    talos_settings_map:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cluster-settings
+        namespace: flux-system
+      data: "{{ dict(talos_settings.keys() | zip(talos_settings.values() | map('string'))) }}"
+  vars:
+    # CLUSTER_NAME is always set, so Vault paths like kube/${CLUSTER_NAME}/<app> match the cluster's read-only policy
+    talos_settings: "{{ talos_cfg.cluster_vars | default({}) | combine({'CLUSTER_NAME': talos_cfg.name}) }}"
+
+# kubectl diff exits 1 when there is a difference and above 1 on an error; it only reads, so it runs in check mode too
+- name: Show what would change in the cluster settings
+  ansible.builtin.command:
+    argv: [kubectl, diff, -f, "-"]
+    stdin: "{{ talos_settings_map | to_json }}"
+  environment:
+    KUBECONFIG: "{{ talos_work }}/kubeconfig"
+  register: talos_settings_diff
+  changed_when: talos_settings_diff.rc == 1
+  failed_when: talos_settings_diff.rc > 1
+  check_mode: false
+
+- name: Report the difference
+  ansible.builtin.debug:
+    msg: "{{ talos_settings_diff.stdout_lines if talos_settings_diff.rc == 1 else 'cluster-settings already matches the inventory.' }}"
+
+- name: Write the cluster settings
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "-"]
+    stdin: "{{ talos_settings_map | to_json }}"
+  environment:
+    KUBECONFIG: "{{ talos_work }}/kubeconfig"
+  register: talos_settings_apply
+  changed_when: "'unchanged' not in talos_settings_apply.stdout"
+  when: talos_settings_diff.rc == 1
