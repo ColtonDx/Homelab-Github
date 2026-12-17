@@ -1,0 +1,24 @@
+---
+# Flux fills in the host from the cluster's cluster-settings ConfigMap
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: karakeep
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # Uptime Kuma check for this app (name unique across Kuma), at the rule's host; same as Kuma.Name on a compose app
+    uptime-kuma/name: Karakeep (Kubernetes)
+    uptime-kuma/group: Kubernetes
+spec:
+  rules:
+    - host: karakeep.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: karakeep
+                port:
+                  number: 80

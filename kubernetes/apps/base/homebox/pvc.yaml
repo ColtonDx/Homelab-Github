@@ -1,0 +1,12 @@
+---
+# The SQLite database and uploaded photos and receipts (the Docker volume held about 7 MB). Longhorn's default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homebox-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

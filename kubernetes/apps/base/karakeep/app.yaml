@@ -1,0 +1,118 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: karakeep
+  labels:
+    app: karakeep
+spec:
+  # One copy: SQLite on a disk only one node can attach. If its node fails, Kubernetes starts it on another node and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: karakeep
+  template:
+    metadata:
+      labels:
+        app: karakeep
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: karakeep
+          # The build the Docker stack runs (newer than the last release, so a release tag would roll its database back); digest-pinned
+          image: ghcr.io/karakeep-app/karakeep:latest@sha256:4a0237d9d853dada15a53a8165fe1addcc4929c0b023212f0c4940a271ea1ae3
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: DATA_DIR # Where the volume is mounted; never change it
+              value: /data
+            - name: NEXTAUTH_URL # Its own address, used in sign-in redirects
+              value: https://karakeep.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: karakeep
+                  key: NEXTAUTH_SECRET
+            - name: BROWSER_WEB_URL # The headless Chrome below
+              value: http://karakeep-chrome:9222
+            - name: MEILI_ADDR # The search index below
+              value: http://karakeep-meilisearch:7700
+            - name: MEILI_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: karakeep
+                  key: MEILI_MASTER_KEY
+            - name: CRAWLER_VIDEO_DOWNLOAD
+              value: "true"
+            # Accounts come across with the data, so nobody else can sign up
+            - name: DISABLE_SIGNUPS
+              value: "true"
+          # Like the Docker stack: its start-up runs as root to hand its folders to the app's user, then drops to it,
+          # so it keeps only the capabilities that needs
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+          startupProbe: # Database upgrades run at start; allow it up to 5 minutes
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "2Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: karakeep-data
+---
+# A stable in-cluster address for the app, whichever node it runs on
+apiVersion: v1
+kind: Service
+metadata:
+  name: karakeep
+spec:
+  selector:
+    app: karakeep
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
