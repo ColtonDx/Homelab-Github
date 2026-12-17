@@ -176,3 +176,4 @@
             path: "{{ talos_work }}"
             state: absent
           when: talos_work is defined
+          check_mode: false
