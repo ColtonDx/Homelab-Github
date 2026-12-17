@@ -1,0 +1,24 @@
+---
+# The app's uploads (images, attachments), settings and themes. Longhorn's default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bookstack-config
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
+---
+# MariaDB's data. Longhorn's default three copies, backed up nightly, plus the nightly dump (dump.yaml)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bookstack-mariadb
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

@@ -1,0 +1,14 @@
+---
+# Karakeep: saved links, notes and images, archived with a headless browser and searchable. Three parts, as in the Docker stack: the app
+# (its SQLite database and archived pages on a Longhorn volume), a headless Chrome it drives, and a Meilisearch index (rebuildable from the app)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: karakeep
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - pvc.yaml
+  - app.yaml
+  - chrome.yaml
+  - meilisearch.yaml
+  - ingress.yaml

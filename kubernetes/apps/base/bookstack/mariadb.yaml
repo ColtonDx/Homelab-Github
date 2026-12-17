@@ -1,0 +1,116 @@
+---
+# BookStack's MariaDB: one copy on its own Longhorn volume, which follows it to another node if its node fails.
+# The official image as its own unprivileged user (the Docker stack used linuxserver's, whose start-up needs root); a move copies the
+# data across with a dump, so the image change does not matter
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookstack-mariadb
+  labels:
+    app: bookstack-mariadb
+spec:
+  replicas: 1
+  strategy: # Only one copy can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bookstack-mariadb
+  template:
+    metadata:
+      labels:
+        app: bookstack-mariadb
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # The image's mysql user (999); the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mariadb
+          # Same major version as the Docker stack's; tag and digest, so an upgrade is a reviewed change to this file
+          image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            # Used only when the volume is empty, to create the database and its user
+            - name: MARIADB_DATABASE
+              value: Bookstack
+            - name: MARIADB_USER
+              value: Bookstack
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookstack
+                  key: DB_PASSWORD
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookstack
+                  key: MYSQL_ROOT_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only its data volume, its socket folder and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # The first start creates the database; allow it up to 5 minutes
+            tcpSocket:
+              port: mysql
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: mysql
+            periodSeconds: 10
+          livenessProbe: # Restart a database that stopped answering
+            tcpSocket:
+              port: mysql
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: run
+              mountPath: /run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: bookstack-mariadb
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+# The database's in-cluster address, for the app and the dump job only
+apiVersion: v1
+kind: Service
+metadata:
+  name: bookstack-mariadb
+spec:
+  selector:
+    app: bookstack-mariadb
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
