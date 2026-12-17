@@ -20,3 +20,7 @@ gitlab_runner_metrics_address: ":9252"
 gitlab_runner_prune_after: "72h"
 # Environment variables for every CI job, as "NAME=value" strings (e.g. the outbound proxy settings); empty adds none
 gitlab_runner_environment: []
+# More runner registrations on the same VM, each with its own token, e.g. a project runner for a project outside the group:
+# [{name: esphome-ota, vault_field: ESPHOME_OTA_RUNNER_TOKEN}], with optional privileged (default false, whatever the main runner uses).
+# Tokens come from the same Vault path as the main one; tags, protected-branch and untagged-job settings live in GitLab with each token
+gitlab_runner_extra_runners: []

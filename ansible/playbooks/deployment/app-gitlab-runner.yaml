@@ -1,7 +1,8 @@
 ---
 # Installs Docker and GitLab Runner on a dedicated VM and connects the runner to GitLab with a runner authentication token
 # The token (glrt-...) is created in GitLab under the group or project's Build > Runners > New runner, then stored in Vault
-# Vault: GITLAB_RUNNER_TOKEN at gitlab-runner (gitlab_runner_vault_path and gitlab_runner_vault_field rename them); connection from VAULT_ADDR, VAULT_TOKEN and VAULT_KV_MOUNT
+# Vault: GITLAB_RUNNER_TOKEN at gitlab-runner (gitlab_runner_vault_path and gitlab_runner_vault_field rename them), plus each of
+# gitlab_runner_extra_runners' vault_field at the same path; connection from VAULT_ADDR, VAULT_TOKEN and VAULT_KV_MOUNT
 # Inventory: hosts in gitlab_runners (or target_hosts), gitlab_runner_url (required, GitLab's address); every other setting is in ansible/roles/gitlab_runner/defaults/main.yaml
 - name: Install and configure GitLab Runner
   hosts: "{{ target_hosts | default('gitlab_runners') }}"
@@ -22,7 +23,16 @@
           - gitlab_runner_url | default('') | length > 0
         fail_msg: "Set gitlab_runner_url in the inventory to GitLab's address, e.g. https://gitlab.example.com."
 
-    # The runner authentication token
+    # Each extra registration's token, loaded next to the main one as gitlab_runner_token_<name>
+    - name: Add the extra runners' tokens to the Vault lookup
+      ansible.builtin.set_fact:
+        vault_secrets: "{{ vault_secrets + [{'path': gitlab_runner_vault_path | default('gitlab-runner'), 'field': item.vault_field,
+          'var': 'gitlab_runner_token_' ~ (item.name | regex_replace('[^A-Za-z0-9]', '_'))}] }}"
+      loop: "{{ gitlab_runner_extra_runners | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # The runner authentication tokens
     - name: Load Vault secrets
       ansible.builtin.include_tasks: ../../tasks/var_lookup.yaml
 
