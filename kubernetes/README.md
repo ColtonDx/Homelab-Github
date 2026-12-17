@@ -49,7 +49,7 @@ CloudNativePG (`infrastructure/controllers/base/cloudnative-pg`) runs Postgres f
 
 ## Monitoring
 
-On Proxmox clusters, Alloy (`infrastructure/monitoring/proxmox`) scrapes every Longhorn manager (job `longhorn`) and every CloudNativePG instance (job `cnpg`, labelled `namespace` and `cnpg_cluster`) and pushes the metrics, labelled `cluster=<name>`, to the monitoring server's gateway at `MONITORING_SERVER` (in `cluster-settings`). The push password comes from Vault at `kube/<cluster>/monitoring`, field `MONITORING_PUSH_PASSWORD`. The alert rules live with the monitoring server's other rules.
+On Proxmox clusters, Alloy (`infrastructure/monitoring/proxmox`) scrapes every Longhorn manager (job `longhorn`), every CloudNativePG instance (job `cnpg`, labelled `namespace` and `cnpg_cluster`), each node's kubelet (jobs `cadvisor` and `kubelet`, labelled `node`: real CPU, memory and network use per container, pod and node) and kube-state-metrics (job `kube-state-metrics`: capacity, requests, limits, pod phase, restarts) and pushes the metrics, labelled `cluster=<name>`, to the monitoring server's gateway at `MONITORING_SERVER` (in `cluster-settings`). The push password comes from Vault at `kube/<cluster>/monitoring`, field `MONITORING_PUSH_PASSWORD`. The alert rules live with the monitoring server's other rules.
 
 ## Secrets
 
