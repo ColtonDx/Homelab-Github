@@ -24,6 +24,16 @@ spec:
     # every node would only cost memory and CPU (it crash-looped here)
     frrk8s:
       enabled: false
+    # Requests only, sized from their use, so the scheduler counts them; no limits, so the ARP speaker is never throttled during a failover
+    controller:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
     speaker:
+      resources:
+        requests:
+          cpu: 15m
+          memory: 32Mi
       # Talos labels control-plane nodes to be left out of load balancers; when every node is a control plane, none would announce
       ignoreExcludeLB: true
