@@ -1,6 +1,7 @@
 ---
 # Pinned, so an upgrade is a reviewed change to this file
-# One replica: every target is scraped once, from wherever it runs. Metrics carry cluster=<name> and arrive with job="longhorn" or job="cnpg"
+# One replica: every target is scraped once, from wherever it runs. Metrics carry cluster=<name> and arrive with job longhorn, cnpg,
+# cadvisor, kubelet or kube-state-metrics
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -104,6 +105,87 @@ spec:
             targets    = discovery.relabel.cnpg.output
             job_name   = "cnpg"
             forward_to = [prometheus.remote_write.server.receiver]
+          }
+
+          // Each node's kubelet: real CPU, memory and network use per container, pod and node (cAdvisor; id="/" is the whole node),
+          // plus its own node and pod usage summary. Read with Alloy's token, which may only read node metrics. The kubelet's
+          // certificate is self-signed by each node, so it is not checked; the traffic stays inside the cluster network
+          discovery.kubernetes "nodes" {
+            role = "node"
+          }
+
+          discovery.relabel "kubelet" {
+            targets = discovery.kubernetes.nodes.targets
+            rule {
+              source_labels = ["__meta_kubernetes_node_name"]
+              target_label  = "node"
+            }
+            rule {
+              source_labels = ["__meta_kubernetes_node_name"]
+              target_label  = "instance"
+            }
+          }
+
+          prometheus.scrape "cadvisor" {
+            targets           = discovery.relabel.kubelet.output
+            job_name          = "cadvisor"
+            scheme            = "https"
+            metrics_path      = "/metrics/cadvisor"
+            bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+            tls_config {
+              insecure_skip_verify = true
+            }
+            forward_to = [prometheus.relabel.cadvisor.receiver]
+          }
+
+          // cAdvisor reports hundreds of series per container; keep only the ones the dashboards use
+          prometheus.relabel "cadvisor" {
+            rule {
+              source_labels = ["__name__"]
+              regex         = "container_(cpu_usage_seconds_total|cpu_cfs_(throttled_)?periods_total|memory_(working_set_bytes|rss|cache)|spec_memory_limit_bytes|network_(receive|transmit)_bytes_total|oom_events_total)|machine_(cpu_cores|memory_bytes)"
+              action        = "keep"
+            }
+            forward_to = [prometheus.remote_write.server.receiver]
+          }
+
+          prometheus.scrape "kubelet_resource" {
+            targets           = discovery.relabel.kubelet.output
+            job_name          = "kubelet"
+            scheme            = "https"
+            metrics_path      = "/metrics/resource"
+            bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+            tls_config {
+              insecure_skip_verify = true
+            }
+            forward_to = [prometheus.remote_write.server.receiver]
+          }
+
+          // kube-state-metrics: requests, limits, capacity, pod phase and restarts. Its series carry the namespace and pod they describe
+          discovery.kubernetes "kube_state_metrics" {
+            role = "pod"
+            namespaces {
+              names = ["monitoring"]
+            }
+            selectors {
+              role  = "pod"
+              label = "app.kubernetes.io/name=kube-state-metrics"
+            }
+          }
+
+          discovery.relabel "kube_state_metrics" {
+            targets = discovery.kubernetes.kube_state_metrics.targets
+            rule {
+              source_labels = ["__meta_kubernetes_pod_container_port_number"]
+              regex         = "8080"
+              action        = "keep"
+            }
+          }
+
+          prometheus.scrape "kube_state_metrics" {
+            targets      = discovery.relabel.kube_state_metrics.output
+            job_name     = "kube-state-metrics"
+            honor_labels = true
+            forward_to   = [prometheus.remote_write.server.receiver]
           }
 
           // The monitoring server's HTTPS gateway, with the same push user as the hosts' Alloy
