@@ -96,6 +96,11 @@ cameras:
 {% for camera in frigate_cameras %}
   {{ camera.name }}:
     ffmpeg:
+{% if frigate_record_audio_copy | bool %}
+      # Records the camera's AAC audio as-is instead of re-encoding it, which saves CPU on every recording camera
+      output_args:
+        record: preset-record-generic-audio-copy
+{% endif %}
       inputs:
         # The main stream, recorded as-is without transcoding
         - path: rtsp://127.0.0.1:8554/{{ camera.name }}

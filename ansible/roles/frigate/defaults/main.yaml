@@ -52,6 +52,8 @@ frigate_event_days: 7
 frigate_birdseye: false
 # Opus audio for the browser's live view, transcoded from each camera's audio; off saves CPU and recordings keep their audio
 frigate_live_audio: false
+# Copy the cameras' audio into recordings instead of re-encoding it to AAC; needs cameras that send AAC (Reolink does), false re-encodes
+frigate_record_audio_copy: true
 
 # Shared memory for decoded frames; 512 MB covers several cameras detecting on sub streams, raise it for detection on 4K streams
 frigate_shm_size: 512mb
