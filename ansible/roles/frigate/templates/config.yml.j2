@@ -53,6 +53,10 @@ record:
       days: {{ frigate_event_days }}
       mode: motion
 
+# Birdseye combines every camera into one view; composing it costs CPU even when nobody watches
+birdseye:
+  enabled: {{ frigate_birdseye | bool | to_json }}
+
 snapshots:
   enabled: true
   retain:
@@ -71,13 +75,13 @@ go2rtc:
 {% if camera.stream | default('rtsp') == 'flv' %}
     # Reolink's HTTP-FLV streams, which Frigate recommends over Reolink's RTSP when it corrupts frames
     {{ camera.name }}:
-      - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_main.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}#video=copy#audio=copy#audio=opus"
+      - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_main.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}#video=copy#audio=copy{{ '#audio=opus' if frigate_live_audio | bool else '' }}"
     {{ camera.name }}_sub:
       - "ffmpeg:http://{{ camera.host }}/flv?port=1935&app=bcs&stream=channel0_ext.bcs&user={{ frigate_rtsp_user | urlencode }}&password={{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}"
 {% elif camera.stream | default('rtsp') == 'ffmpeg' %}
     # ffmpeg reads the camera's RTSP instead of go2rtc's own client, for cameras whose packets go2rtc cannot parse or that drop tracks on reconnect
     {{ camera.name }}:
-      - "ffmpeg:rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}#video=copy#audio=copy#audio=opus"
+      - "ffmpeg:rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.main_path }}#video=copy#audio=copy{{ '#audio=opus' if frigate_live_audio | bool else '' }}"
     {{ camera.name }}_sub:
       - "ffmpeg:rtsp://{{ frigate_rtsp_user | urlencode }}:{{ frigate_rtsp_password | urlencode | replace('/', '%2F') }}@{{ camera.host }}:554/{{ camera.sub_path }}#video=copy"
 {% else %}
