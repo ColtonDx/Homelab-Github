@@ -42,6 +42,12 @@ variable "nodes" {
   }
 }
 
+variable "cpu_units" {
+  type        = number
+  description = "Proxmox CPU weight for each node (Proxmox default 100); higher wins CPU over other VMs when the host is busy, applied without a reboot"
+  default     = 300
+}
+
 variable "talos_iso" {
   type        = string
   description = "Proxmox volume ID of the Talos ISO, present on every node's host, e.g. local:iso/talos-amd64.iso"
