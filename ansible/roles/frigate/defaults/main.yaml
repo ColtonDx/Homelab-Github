@@ -48,6 +48,11 @@ frigate_objects: [person, car, dog, cat]
 frigate_record_days: 7
 frigate_event_days: 7
 
+# Birdseye, the combined view of all cameras; off saves the CPU it takes to compose
+frigate_birdseye: false
+# Opus audio for the browser's live view, transcoded from each camera's audio; off saves CPU and recordings keep their audio
+frigate_live_audio: false
+
 # Shared memory for decoded frames; 512 MB covers several cameras detecting on sub streams, raise it for detection on 4K streams
 frigate_shm_size: 512mb
 # In-memory cache for recording segments before they move to frigate_media_dir
