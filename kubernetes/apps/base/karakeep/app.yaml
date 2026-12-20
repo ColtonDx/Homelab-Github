@@ -35,7 +35,7 @@ spec:
       containers:
         - name: karakeep
           # The build the Docker stack runs (newer than the last release, so a release tag would roll its database back); digest-pinned
-          image: ghcr.io/karakeep-app/karakeep:latest@sha256:4a0237d9d853dada15a53a8165fe1addcc4929c0b023212f0c4940a271ea1ae3
+          image: ghcr.io/karakeep-app/karakeep:latest@sha256:d6e47fa30053b849fa4ff30d10df378b8953b2384741acef13964094680f1afc
           ports:
             - name: http
               containerPort: 3000
