@@ -32,13 +32,22 @@
 - name: Refresh the package lists if the repository changed
   ansible.builtin.meta: flush_handlers
 
-# Pinned, with its helper images at the same version, so a re-run never upgrades the runner by surprise
+# Pinned, with its helper images at the same version; brings a runner that routine updates moved back to the pinned version
 - name: Install GitLab Runner
   ansible.builtin.apt:
     name:
       - "gitlab-runner={{ gitlab_runner_version }}"
       - "gitlab-runner-helper-images={{ gitlab_runner_version }}"
     state: present
+    allow_downgrade: true
+    allow_change_held_packages: true
+
+# Held, so routine package updates leave the runner alone; the version changes only through gitlab_runner_version
+- name: Hold the GitLab Runner packages
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [gitlab-runner, gitlab-runner-helper-images]
 
 # Optional swap file, off unless gitlab_runner_swap_size is set
 - name: Set up the swap file
