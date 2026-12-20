@@ -1,7 +1,7 @@
 ---
 # Every setting the gitlab_runner role reads; override any of them in the inventory
 # The runner should match GitLab's major and minor version
-gitlab_runner_version: "19.6.0-1"
+gitlab_runner_version: "19.6.3-1"
 # Name shown in GitLab's runner list
 gitlab_runner_name: "{{ inventory_hostname }}"
 # Jobs run at once; each gets its own container
