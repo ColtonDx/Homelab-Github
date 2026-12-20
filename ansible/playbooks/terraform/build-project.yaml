@@ -4,6 +4,7 @@
 # Optional: tf_vars, a dict that overrides any variable; tf_backend=local to run on local state when Garage is not available yet
 # Optional: tf_vault_token, an admin token typed in at run time (a secret survey field), used as the project's vault_token instead of Vault's copy
 # Inventory: sources.yaml's host (one VM) or group (a cluster) supplies values from terraform_defaults, ansible_host and each host's terraform dict
+# Optional: tf_reboot=true lets this apply reboot the VM when a change needs it; only projects that declare automatic_reboot accept it
 # Optional: tf_migrate_state=true on an s3 run copies state left by a local run into Garage
 # It then records each VM in NetBox: the VM in sources.yaml's netbox_cluster, its eth0 and MAC, and its address with a DNS name (tf_netbox=false skips it)
 # It then waits for the VM and runs the install playbook named by sources.yaml's install entry, which then runs its own TLS; tf_install=false skips that
@@ -20,7 +21,8 @@
     tf_action_resolved: "{{ tf_action | default('plan') }}"
     tf_backend_resolved: "{{ tf_backend | default('s3') }}"
     tf_overrides: >-
-      {{ tf_vars | default({}) | combine({'vault_token': tf_vault_token} if tf_vault_token | default('') | length > 0 else {}) }}
+      {{ tf_vars | default({}) | combine({'vault_token': tf_vault_token} if tf_vault_token | default('') | length > 0 else {},
+                                        {'automatic_reboot': true} if tf_reboot | default(false) | bool else {}) }}
 
   tasks:
     # Stop before anything runs when the project or the action is not usable
@@ -94,6 +96,14 @@
       loop: "{{ query('ansible.builtin.fileglob', tf_dir ~ '/*.tf') }}"
       loop_control:
         label: "{{ item | basename }}"
+
+    # Only projects built for it (a single disposable VM) declare automatic_reboot, so a reboot request elsewhere stops here
+    - name: Check the project allows a reboot
+      ansible.builtin.assert:
+        that:
+          - "'automatic_reboot' in tf_declared"
+        fail_msg: "{{ tf_project }} does not allow tf_reboot: its VMs wait for a planned restart."
+      when: tf_reboot | default(false) | bool
 
     # Secrets an override supplies are not fetched, so a bootstrap run can work without them in Vault.
     # vault_path_map (old path: new path, e.g. set per Semaphore environment) moves sources.yaml's paths without editing every project

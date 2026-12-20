@@ -113,8 +113,8 @@ resource "proxmox_vm_qemu" "gitlab_runner" {
     macaddr = var.mac_address != "" ? var.mac_address : null
   }
 
-  # Never reboot the VM to apply a change; changes that need one wait for a planned shutdown and start
-  automatic_reboot = false
+  # Off by default so changes wait for a planned restart; a run with tf_reboot=true turns it on
+  automatic_reboot = var.automatic_reboot
 
   lifecycle {
     # The template only matters at creation
