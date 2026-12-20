@@ -34,7 +34,7 @@ provider "proxmox" {
 }
 
 # Object detection is CPU-heavy, so the NVR runs on its own VM rather than on a shared Docker host
-resource "proxmox_vm_qemu" "frigate" {
+resource "proxmox_vm_qemu" "nvr" {
   name        = var.vm_name
   vmid        = var.vm_id
   target_node = var.target_node
@@ -67,8 +67,8 @@ resource "proxmox_vm_qemu" "frigate" {
   cpu {
     cores   = var.cores
     sockets = 1
-    # A fixed CPU model every node supports, so the VM could move between hosts with different CPUs ("host" cannot); a passed-through GPU still pins it
-    type = "x86-64-v3"
+    # A fixed CPU model the host supports ("host" would tie the VM to one CPU); x86-64-v2-AES for CPUs without AVX2
+    type = var.cpu_type
     numa = false
   }
 
@@ -128,7 +128,26 @@ resource "proxmox_vm_qemu" "frigate" {
   automatic_reboot = false
 
   lifecycle {
-    # The template only matters at creation
-    ignore_changes = [clone, full_clone]
+    # Refuse any plan that would destroy or replace the VM, since it may have been restored from a backup rather than built here
+    prevent_destroy = true
+
+    # The template only matters at creation; disks and cloud-init are left as they are, so an adopted or restored VM is never rebuilt
+    ignore_changes = [clone, full_clone, disks, ipconfig0, ciupgrade]
+  }
+}
+
+# Takes an existing VM (e.g. one restored from a backup) into state rather than creating a second one; does nothing once it is in state
+import {
+  for_each = var.adopt_existing_vm ? toset([tostring(var.vm_id)]) : toset([])
+  to       = proxmox_vm_qemu.nvr
+  id       = "${var.target_node}/qemu/${each.value}"
+}
+
+# The VM this project managed before it moved hosts: dropped from state without deleting it, so it is removed by hand once no longer needed
+removed {
+  from = proxmox_vm_qemu.frigate
+
+  lifecycle {
+    destroy = false
   }
 }

@@ -6,14 +6,14 @@ output "frigate_address" {
 
 output "frigate_vmid" {
   description = "The Frigate VM's Proxmox VMID"
-  value       = proxmox_vm_qemu.frigate.vmid
+  value       = proxmox_vm_qemu.nvr.vmid
 }
 
 output "dns_reservations" {
   description = "Name, address and MAC of each VM, which build-project.yaml records in NetBox after an apply"
   value = [{
-    name = proxmox_vm_qemu.frigate.name
+    name = proxmox_vm_qemu.nvr.name
     ip   = var.ip_address
-    mac  = proxmox_vm_qemu.frigate.network[0].macaddr
+    mac  = proxmox_vm_qemu.nvr.network[0].macaddr
   }]
 }

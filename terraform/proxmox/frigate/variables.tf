@@ -116,3 +116,15 @@ variable "gpu_mapping" {
   description = "Proxmox PCI resource mapping of a GPU to pass through for detection and video decoding; empty for none. A VM with a passed-through device cannot live-migrate, so it stays on its node and shuts down with it"
   default     = ""
 }
+
+variable "cpu_type" {
+  type        = string
+  description = "CPU model the VM sees; x86-64-v2-AES for hosts without AVX2 (e.g. Celeron N5100), x86-64-v3 otherwise"
+  default     = "x86-64-v2-AES"
+}
+
+variable "adopt_existing_vm" {
+  type        = bool
+  description = "Import the VM that already has vm_id on target_node instead of creating it; set false when building it from scratch"
+  default     = true
+}
