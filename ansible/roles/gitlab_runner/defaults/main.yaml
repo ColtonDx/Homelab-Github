@@ -24,3 +24,9 @@ gitlab_runner_environment: []
 # [{name: esphome-ota, vault_field: ESPHOME_OTA_RUNNER_TOKEN}], with optional privileged (default false, whatever the main runner uses).
 # Tokens come from the same Vault path as the main one; tags, protected-branch and untagged-job settings live in GitLab with each token
 gitlab_runner_extra_runners: []
+# Swap file size (e.g. "2G"), a safety net for jobs that briefly need more memory than the VM has; empty adds none
+gitlab_runner_swap_size: ""
+# Where the swap file lives
+gitlab_runner_swap_file: /swapfile
+# How readily the kernel swaps (0-100); low keeps swap for real memory pressure
+gitlab_runner_swappiness: 10

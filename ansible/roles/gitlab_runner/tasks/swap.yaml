@@ -1,0 +1,69 @@
+---
+# A swap file as a safety net, so a job that briefly needs more memory than the VM has slows down instead of being killed
+# Reads gitlab_runner_swap_size and gitlab_runner_swappiness; a changed size replaces the file on the next run
+
+# The size in bytes, to compare with an existing file
+- name: Work out the swap file size
+  ansible.builtin.set_fact:
+    gitlab_runner_swap_bytes: "{{ gitlab_runner_swap_size | human_to_bytes }}"
+
+- name: Read the existing swap file
+  ansible.builtin.stat:
+    path: "{{ gitlab_runner_swap_file }}"
+    get_checksum: false
+  register: gitlab_runner_swap_stat
+
+# A file of the wrong size is turned off and removed, then made again below
+- name: Remove a swap file of the wrong size
+  when:
+    - gitlab_runner_swap_stat.stat.exists
+    - gitlab_runner_swap_stat.stat.size | int != gitlab_runner_swap_bytes | int
+  block:
+    # Fails harmlessly when the file is not in use
+    - name: Turn off the old swap file
+      ansible.builtin.command:
+        argv: [swapoff, "{{ gitlab_runner_swap_file }}"]
+      changed_when: true
+      failed_when: false
+
+    - name: Delete the old swap file
+      ansible.builtin.file:
+        path: "{{ gitlab_runner_swap_file }}"
+        state: absent
+
+# Made root-only from the start (umask), as swap can hold any process's memory, then formatted as swap
+- name: Create the swap file
+  ansible.builtin.shell:
+    cmd: umask 077 && fallocate -l {{ gitlab_runner_swap_bytes }} {{ gitlab_runner_swap_file }} && mkswap {{ gitlab_runner_swap_file }}
+    creates: "{{ gitlab_runner_swap_file }}"
+
+# Turned on at every boot
+- name: Add the swap file to fstab
+  ansible.posix.mount:
+    src: "{{ gitlab_runner_swap_file }}"
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+
+# /proc/swaps lists the files in use
+- name: Read the active swap
+  ansible.builtin.command:
+    argv: [cat, /proc/swaps]
+  register: gitlab_runner_swaps
+  changed_when: false
+  check_mode: false
+
+- name: Turn on the swap file
+  ansible.builtin.command:
+    argv: [swapon, "{{ gitlab_runner_swap_file }}"]
+  when: gitlab_runner_swap_file not in gitlab_runner_swaps.stdout
+  changed_when: true
+
+# Low, so the kernel drops file cache first and swaps only under real memory pressure
+- name: Set how readily the kernel swaps
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ gitlab_runner_swappiness }}"
+    sysctl_file: /etc/sysctl.d/90-swap.conf
+    state: present

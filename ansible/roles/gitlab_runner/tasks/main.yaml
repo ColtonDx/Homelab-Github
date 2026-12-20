@@ -40,6 +40,11 @@
       - "gitlab-runner-helper-images={{ gitlab_runner_version }}"
     state: present
 
+# Optional swap file, off unless gitlab_runner_swap_size is set
+- name: Set up the swap file
+  ansible.builtin.include_tasks: swap.yaml
+  when: gitlab_runner_swap_size | length > 0
+
 # Root-only, since it holds the token; with an authentication token no register step is needed
 - name: Write the runner configuration
   ansible.builtin.template:
