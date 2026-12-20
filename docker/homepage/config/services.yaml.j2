@@ -40,11 +40,11 @@
             container: bookstack
             description: Documentation
         - Homebox:
-            href: https://homebox.{{ docker_domain }}
+            href: https://homebox.{{ kube_domain }}
             icon: {{ icons_url }}/sh-homebox.png
-            server: my-docker
-            container: homebox
             description: Inventory Management
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health endpoint
+            siteMonitor: https://homebox.{{ kube_domain }}/api/v1/status
         - Karakeep:
             href: https://karakeep.{{ docker_domain }}
             icon: {{ icons_url }}/karakeep.png
