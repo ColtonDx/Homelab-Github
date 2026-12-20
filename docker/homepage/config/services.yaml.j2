@@ -100,6 +100,11 @@
             icon: {{ icons_url }}/proxmox.png
             description: Proxmox Hypervisor
             siteMonitor: {{ host_url('PVE-VM-3') }}
+        - PVE-Frigate:
+            href: {{ host_url('PVE-Frigate') }}
+            icon: {{ icons_url }}/proxmox.png
+            description: Proxmox host for Frigate
+            siteMonitor: {{ host_url('PVE-Frigate') }}
     - Storage:
         - TrueNAS Scale:
             href: {{ host_url('truenas-scale') }}
