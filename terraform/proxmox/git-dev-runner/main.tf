@@ -51,13 +51,14 @@ resource "proxmox_vm_qemu" "gitlab_runner" {
   # On by default, so CI comes back by itself after a node reboot
   start_at_node_boot = var.start_at_node_boot
 
-  os_type    = "cloud-init"
-  qemu_os    = "other"
-  bios       = "seabios"
-  boot       = "order=scsi0"
-  scsihw     = "virtio-scsi-pci"
-  memory     = var.memory
-  balloon    = 0
+  os_type = "cloud-init"
+  qemu_os = "other"
+  bios    = "seabios"
+  boot    = "order=scsi0"
+  scsihw  = "virtio-scsi-pci"
+  memory  = var.memory
+  # Balloon device at full size: never shrinks the VM, but reports guest memory to Proxmox and returns freed pages to the host
+  balloon    = var.memory
   agent      = 1
   hotplug    = "network,disk,usb"
   tablet     = true
