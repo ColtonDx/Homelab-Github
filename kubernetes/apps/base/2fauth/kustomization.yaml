@@ -1,0 +1,10 @@
+---
+# 2FAuth: two-factor codes, including recovery and break-glass codes. The app runs one copy that moves to another node if its node fails;
+# its data lives in a three-instance Postgres cluster (CloudNativePG) with synchronous replication, backed up to Garage
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: 2fauth
+resources:
+  - namespace.yaml
+  - database
+  - app

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Managed by Ansible (role openbao_agent): enrols one tier on this runner, run as root by an OpenBao admin. Usage: openbao-agent-enrol <tier>
+# Asks for the tier's role ID and a response-wrapped secret ID (bao write -wrap-ttl=10m -f auth/{{ openbao_agent_approle_mount }}/role/<tier>/secret-id),
+# so the secret ID itself never appears on a screen; a wrapping token works once, so a copy seen by anyone else is useless after this
+set -eu
+tier="${1:-}"
+case "$tier" in
+{% for tier, port in openbao_agent_tiers | dictsort %}
+  {{ tier }}) port={{ port }} ;;
+{% endfor %}
+  *) echo "Usage: $0 <tier>; tiers: {{ openbao_agent_tiers | dictsort | map('first') | join(' ') }}" >&2; exit 2 ;;
+esac
+dir="{{ openbao_agent_config_dir }}/$tier"
+printf 'Role ID for %s: ' "$tier"; read -r role_id
+printf 'Wrapping token (hidden): '; stty -echo; read -r wrap; stty echo; echo
+umask 077
+out=$(BAO_ADDR="{{ openbao_agent_address }}" BAO_TOKEN="$wrap" bao unwrap -format=json)
+unset wrap
+secret_id=$(printf '%s' "$out" | jq -er .data.secret_id)
+accessor=$(printf '%s' "$out" | jq -er .data.secret_id_accessor)
+printf '%s' "$role_id" > "$dir/role_id"
+printf '%s' "$secret_id" > "$dir/secret_id"
+printf '%s' "$accessor" > "$dir/secret_id_accessor"
+chown {{ openbao_agent_user }}:{{ openbao_agent_user }} "$dir/role_id" "$dir/secret_id" "$dir/secret_id_accessor"
+systemctl enable --now "openbao-agent@$tier.service" "openbao-agent-rotate@$tier.timer"
+systemctl restart "openbao-agent@$tier.service"
+# Proves the agent logged in: shows the token's policies, never the token
+sleep 3
+BAO_ADDR="http://127.0.0.1:$port" BAO_TOKEN=agent bao token lookup -format=json | jq -c '{policies: .data.policies, ttl: .data.ttl}'

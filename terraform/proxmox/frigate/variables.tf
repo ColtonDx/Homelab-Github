@@ -29,6 +29,12 @@ variable "storage_pool" {
   description = "Storage for the OS and cloud-init disks"
 }
 
+variable "cloudinit_storage" {
+  type        = string
+  description = "Storage for the cloud-init disk when it differs from storage_pool (e.g. node-local storage)"
+  default     = null
+}
+
 variable "ip_address" {
   type        = string
   description = "Static IPv4 address, without the prefix"
@@ -103,4 +109,10 @@ variable "start_at_node_boot" {
   type        = bool
   description = "Start the VM when its Proxmox node boots"
   default     = true
+}
+
+variable "gpu_mapping" {
+  type        = string
+  description = "Proxmox PCI resource mapping of a GPU to pass through for detection and video decoding; empty for none. A VM with a passed-through device cannot live-migrate, so it stays on its node and shuts down with it"
+  default     = ""
 }

@@ -115,8 +115,8 @@ resource "proxmox_vm_qemu" "dev_1" {
     macaddr = var.mac_address != "" ? var.mac_address : null
   }
 
-  # Never reboot the VM to apply a change; developers work on it, so changes wait for a planned restart
-  automatic_reboot = false
+  # Off by default so changes wait for a planned restart; a run with tf_reboot=true turns it on
+  automatic_reboot = var.automatic_reboot
 
   lifecycle {
     # Refuse any plan that would destroy or replace this VM, which holds live development work

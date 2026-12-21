@@ -1,0 +1,39 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file; the address pool is in infrastructure/configs/proxmox
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: metallb
+  namespace: metallb-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: metallb
+      version: 0.16.2
+      sourceRef:
+        kind: HelmRepository
+        name: metallb
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    # Only L2 mode is used (the speaker answers ARP for the ingress address), so no BGP: the chart's default frr-k8s routing daemon on
+    # every node would only cost memory and CPU (it crash-looped here)
+    frrk8s:
+      enabled: false
+    # Requests only, sized from their use, so the scheduler counts them; no limits, so the ARP speaker is never throttled during a failover
+    controller:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    speaker:
+      resources:
+        requests:
+          cpu: 15m
+          memory: 32Mi
+      # Talos labels control-plane nodes to be left out of load balancers; when every node is a control plane, none would announce
+      ignoreExcludeLB: true

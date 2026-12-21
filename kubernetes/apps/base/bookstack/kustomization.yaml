@@ -1,0 +1,15 @@
+---
+# BookStack: the documentation wiki. The app (its uploads, settings and themes on one Longhorn volume) and its MariaDB database
+# (BookStack supports only MySQL/MariaDB, so not CloudNativePG) on another, with a nightly dump of the database to the bucket
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bookstack
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - backup-credentials.yaml
+  - pvc.yaml
+  - mariadb.yaml
+  - dump.yaml
+  - app.yaml
+  - ingress.yaml

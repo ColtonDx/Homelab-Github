@@ -51,13 +51,14 @@ resource "proxmox_vm_qemu" "monitoring" {
   # Proxmox's own defaults (any order, default delay and timeout); the provider always reads this block back, so leaving it out shows a change on every plan
   startup_shutdown {}
 
-  os_type    = "cloud-init"
-  qemu_os    = "other"
-  bios       = "seabios"
-  boot       = "order=scsi0"
-  scsihw     = "virtio-scsi-pci"
-  memory     = var.memory
-  balloon    = 0
+  os_type = "cloud-init"
+  qemu_os = "other"
+  bios    = "seabios"
+  boot    = "order=scsi0"
+  scsihw  = "virtio-scsi-pci"
+  memory  = var.memory
+  # Balloon device at full size: never shrinks the VM, but reports guest memory to Proxmox and returns freed pages to the host
+  balloon    = var.memory
   agent      = 1
   hotplug    = "network,disk,usb"
   tablet     = true

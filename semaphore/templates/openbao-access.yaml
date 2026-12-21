@@ -1,0 +1,38 @@
+---
+# Semaphore task template OpenBao | Access; see docs/semaphore/templates.md for the project resources it names
+# Applies terraform/openbao/access with an OpenBao admin token typed in for that run only (a secret field, never stored or logged)
+name: OpenBao | Access
+description: Plans or applies OpenBao's tier policies, AppRoles and SSH signer with a token typed in at run time
+view: Proxmox
+app: ansible
+playbook: ansible/playbooks/terraform/build-project.yaml
+repository: Github-Homelab
+inventory: Gitlab Ansible Inventory
+# Always runs main: it changes who can read which secrets
+environments:
+  - OpenBao | infra
+survey_vars:
+  # One choice only, so this template can run nothing but the access project
+  - name: tf_project
+    title: Project
+    type: enum
+    required: true
+    default_value: terraform/openbao/access
+    values:
+      - name: OpenBao access
+        value: terraform/openbao/access
+  - name: tf_action
+    title: Action
+    type: enum
+    required: true
+    default_value: plan
+    values:
+      - name: Plan (no changes)
+        value: plan
+      - name: Apply
+        value: apply
+  - name: tf_vault_token
+    title: OpenBao admin token
+    description: Used for this run only; never stored
+    type: secret
+    required: true

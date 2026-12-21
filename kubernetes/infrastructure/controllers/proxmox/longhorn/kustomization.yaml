@@ -1,0 +1,8 @@
+---
+# Longhorn, replicated block storage on each node's data disk; the default StorageClass for volumes
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

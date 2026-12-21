@@ -1,0 +1,15 @@
+---
+# A full base backup every night at 02:00 UTC (cron with seconds first), plus one as soon as this is created, to prove the bucket works
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: twofauth-db-nightly
+spec:
+  schedule: "0 0 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: twofauth-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

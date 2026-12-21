@@ -89,6 +89,50 @@
   no_log: true
   notify: Restart alloy
 
+# Samples the Intel iGPU with intel_gpu_top as root (it needs perf counters) and leaves a .prom file for Alloy
+- name: Set up the Intel GPU sampler
+  when: monitoring_client_intel_gpu | bool
+  block:
+    - name: Install intel_gpu_top
+      ansible.builtin.apt:
+        name: [intel-gpu-tools, python3]
+        state: present
+
+    # Readable by everyone, so Alloy's own user can read the metrics
+    - name: Create the textfile folder
+      ansible.builtin.file:
+        path: "{{ monitoring_client_textfile_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the sampler
+      ansible.builtin.template:
+        src: intel-gpu-metrics.py.j2
+        dest: /usr/local/bin/intel-gpu-metrics
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart intel-gpu-metrics
+
+    - name: Install the sampler's service
+      ansible.builtin.template:
+        src: intel-gpu-metrics.service.j2
+        dest: /etc/systemd/system/intel-gpu-metrics.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart intel-gpu-metrics
+
+    - name: Enable and start the sampler
+      ansible.builtin.systemd_service:
+        name: intel-gpu-metrics
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: not ansible_check_mode
+
 # The package restarts Alloy on failure; this makes sure it is on and starts at boot
 - name: Enable and start Alloy
   ansible.builtin.systemd_service:

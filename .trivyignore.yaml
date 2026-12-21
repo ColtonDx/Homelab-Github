@@ -8,3 +8,15 @@ misconfigurations:
     paths: ["kubernetes/clusters/talos-cluster/flux-system/gotk-components.yaml"]
   - id: KSV-0041
     paths: ["kubernetes/clusters/talos-cluster/flux-system/gotk-components.yaml"]
+  # 2FAuth's entrypoint moves its storage folder and writes caches inside the app folder at every start, so its root filesystem
+  # cannot be read-only; it still runs as an unprivileged user with every capability dropped
+  - id: KSV-0014
+    paths: ["kubernetes/apps/base/2fauth/app/deployment.yaml"]
+  # Karakeep's start-up writes its service files and the crawler writes temporary files, and headless Chrome writes its profile and caches,
+  # so neither root filesystem can be read-only (as in the Docker stack); both drop every capability they do not need
+  - id: KSV-0014
+    paths: ["kubernetes/apps/base/karakeep/app.yaml", "kubernetes/apps/base/karakeep/chrome.yaml"]
+  # linuxserver's BookStack writes its user and service files at start-up, so its root filesystem cannot be read-only (as in the Docker
+  # stack); it keeps only the capabilities its start-up and port 80 need
+  - id: KSV-0014
+    paths: ["kubernetes/apps/base/bookstack/app.yaml"]

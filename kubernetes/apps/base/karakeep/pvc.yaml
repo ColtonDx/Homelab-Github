@@ -1,0 +1,25 @@
+---
+# The app's SQLite database and archived pages, images and videos (the Docker volume held about 17 MB; video downloads make it grow).
+# Longhorn's default three copies, backed up nightly; grow it here if needed
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: karakeep-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+# The search index. It can be rebuilt from the app (admin settings, reindex), so it is not copied over in a move
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: karakeep-meilisearch
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi

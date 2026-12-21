@@ -176,10 +176,10 @@
   vars:
     vault_secrets:
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_API
+        field: "{{ vault_cloudflare_token_field | default('CF_API') }}"
         var: cloudflare_api_token
       - path: "{{ vault_cloudflare_path | default('cloudflare') }}"
-        field: CF_EMAIL
+        field: "{{ vault_cloudflare_email_field | default('CF_EMAIL') }}"
         var: acme_email
 
   tasks:

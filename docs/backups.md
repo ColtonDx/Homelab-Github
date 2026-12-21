@@ -5,11 +5,13 @@ How each backup is made, where it ends up, how to run one by hand, and how to re
 | What | Made by | Lands in | Encrypted |
 |---|---|---|---|
 | GitLab data and configuration | Backup \| Gitlab (`ansible/playbooks/backups/gitlab-backup.yaml`) | `<backup_push_root>/Gitlab` | age |
-| Vault data, configuration and TLS files | Backup \| Vault (`ansible/playbooks/backups/vault-backup.yaml`) | `<backup_push_root>/Hashicorp` | age |
+| OpenBao cluster (Raft snapshot) | Backup \| OpenBao (`ansible/playbooks/backups/openbao-backup.yaml`), from the runner | `<backup_push_root>/OpenBao` | age; restoring also needs the seal key (kept offline, never with these backups) |
 | OPNsense configuration | Backup \| OPNsense (`ansible/playbooks/backups/opnsense-backup.yaml`) | `<backup_push_root>/Opnsense` | age |
-| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`) | `plex_backup_dest` on the Plex host | age |
+| Plex data | Backup \| Plex (`ansible/playbooks/backups/plex-backup.yaml`), relayed by the runner in parts | `<backup_push_root>/Plex` | age |
 | Docker volumes | DVBMv3, for every container with a `Backup` label ([docker/dvbm.md](docker/dvbm.md)) | DVBMv3's own storage | DVBMv3 |
 | Proxmox VMs | vzdump jobs set by `ansible/playbooks/proxmox/tasks/backup.yaml` (inventory `proxmox_backup`) | The `proxmox_backup` storage | No |
+
+A backup that stops a service opens an Uptime Kuma maintenance window for that host's monitors first and closes it once the service is back (also on failure), with `ansible/playbooks/backups/tasks/kuma_window.yaml`; Plex does this today.
 
 The backup server snapshots and replicates the backups dataset, so older copies come from its snapshots, not from the hosts (each host keeps only its newest few).
 
@@ -66,6 +68,13 @@ The archive holds Vault's storage folder, configuration and TLS files, with abso
 4. Start Vault (`systemctl start vault`) and unseal it with the unseal keys.
 5. Check: `vault status` shows unsealed, and a known secret path reads.
 
+### OpenBao
+
+1. Get a running cluster with the same seal key: either the existing members, or rebuilt ones with the key restored from its offline copy onto each seal disk.
+2. Decrypt the snapshot: `age -d -i key.txt openbao_<stamp>.snap.age > openbao.snap`.
+3. On one member, logged in with a token allowed to restore: `bao operator raft snapshot restore -force openbao.snap`. The other members follow it.
+4. Check `bao status` on each member and read one known secret.
+
 ### GitLab
 
 GitLab restores only onto the **same GitLab version** that made the backup. Both files from the same run are needed: the configuration archive holds `gitlab-secrets.json`, without which the database's encrypted columns (CI variables, 2FA, tokens) can't be read.
@@ -95,7 +104,7 @@ The container registry, CI artifacts and job logs are skipped by the backup (`gi
 ### Plex
 
 1. Stop Plex: `systemctl stop plexmediaserver`.
-2. Decrypt `plex_backup_<stamp>.tar.gz.age` and list it (`tar -tzf`) to see its top folder.
+2. The backup is stored in parts (`plex_backup_<stamp>.tar.gz.age.part-0000`, `-0001`, …): join them in order and decrypt (`cat plex_backup_<stamp>.tar.gz.age.part-* | age -d -i <key> > plex.tar.gz`), then list it (`tar -tzf`) to see its top folder.
 3. Unpack it and copy its items (`Metadata`, `Media`, `Plug-in Support`, `Preferences.xml`, …) over the data folder (`plex_data_dir`).
 4. `chown -R plex:plex` the data folder, start Plex, and check the libraries load.
 

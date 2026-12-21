@@ -1,17 +1,23 @@
 ---
 # Creates the automation account: key-only SSH with the runner's public key(s), no usable password, passwordless sudo
-# With automation_user_ca_public_key set it is certificate-only instead: no authorized_keys, and only certificates that CA signed for it
+# With automation_user_ca_public_key set it is certificate-only instead: no authorized_keys, and only certificates its CA(s) signed for it
 # Safe to re-run: an existing account is brought back to this state, so a hand-made one is adopted as it is
+
+- name: List the trusted CA keys
+  ansible.builtin.set_fact:
+    automation_user_ca_keys: >-
+      {{ (automation_user_ca_public_key if automation_user_ca_public_key is not string else automation_user_ca_public_key.splitlines())
+         | map('trim') | reject('equalto', '') | list }}
 
 - name: Note whether the account uses certificates
   ansible.builtin.set_fact:
-    automation_user_ca_mode: "{{ automation_user_ca_public_key | trim | length > 0 }}"
+    automation_user_ca_mode: "{{ automation_user_ca_keys | length > 0 }}"
 
 # Accept one key, several keys on separate lines, or a list; in certificate mode the CA key is the one to check
 - name: Normalise the keys into a list
   ansible.builtin.set_fact:
     automation_user_key_list: >-
-      {{ [automation_user_ca_public_key | trim] if automation_user_ca_mode
+      {{ automation_user_ca_keys if automation_user_ca_mode
          else (automation_user_keys if automation_user_keys is not string else automation_user_keys.splitlines())
          | map('trim') | reject('equalto', '') | list }}
 
@@ -103,7 +109,7 @@
     - name: Install the CA public key
       ansible.builtin.copy:
         dest: "{{ automation_user_ca_file }}"
-        content: "{{ automation_user_ca_public_key | trim }}\n"
+        content: "{{ automation_user_ca_keys | join('\n') }}\n"
         owner: root
         group: root
         mode: "0644"

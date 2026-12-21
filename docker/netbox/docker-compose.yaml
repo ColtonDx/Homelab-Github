@@ -58,7 +58,7 @@ services:
     container_name: netbox-db
     restart: unless-stopped
     # Pinned to the major version the data was created with; a new major needs pg_upgrade, so moving up is a deliberate change
-    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19.0@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553
     networks:
       - default
     environment:
@@ -97,7 +97,7 @@ services:
   valkey:
     container_name: netbox-valkey
     restart: unless-stopped
-    image: docker.io/valkey/valkey:9-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
+    image: docker.io/valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     networks:
       default:
         aliases:

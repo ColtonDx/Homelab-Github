@@ -1,0 +1,11 @@
+---
+# Installs the outbound proxy (Squid) that limits each lab host to its own list of internet destinations; safe to re-run
+# Inventory: hosts in egress_proxies (or target_hosts); egress_proxy_policies and each client's egress_proxy_allow, in the egress_proxy_clients group;
+# every setting is in ansible/roles/egress_proxy/defaults/main.yaml. Start in egress_proxy_mode log and read the policy=- lines before enforcing
+- name: Install the outbound proxy
+  hosts: "{{ target_hosts | default('egress_proxies') }}"
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: ../../roles/egress_proxy  # noqa: role-name[path]

@@ -1,0 +1,115 @@
+---
+# A nightly dump of BookStack's database to the bucket (dumps/bookstack/), kept 30 days. Plain SQL, so it restores into any MariaDB or
+# MySQL with or without Kubernetes; --single-transaction takes a consistent copy without locking the app out
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bookstack-db-dump
+spec:
+  schedule: "15 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # Writes the dump to the shared scratch folder, compressed
+            - name: dump
+              image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+              command: ["/bin/bash", "-c"]
+              args:
+                - >-
+                  set -o pipefail &&
+                  mariadb-dump --host=bookstack-mariadb --user=Bookstack --single-transaction --no-tablespaces Bookstack
+                  | gzip > /dump/bookstack.sql.gz
+              env:
+                - name: MYSQL_PWD # Read by mariadb-dump, so the password is never on its command line
+                  valueFrom:
+                    secretKeyRef:
+                      name: bookstack
+                      key: DB_PASSWORD
+              securityContext:
+                runAsUser: 999
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 20m
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+          containers:
+            # Uploads it under today's date, then deletes dumps older than 30 days
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  rclone copyto /dump/bookstack.sql.gz "garage:$BUCKET/dumps/bookstack/bookstack-$(date -u +%Y-%m-%d).sql.gz" &&
+                  rclone delete --min-age 30d "garage:$BUCKET/dumps/bookstack/"
+              env:
+                - name: BUCKET
+                  value: ${CNPG_BACKUP_BUCKET}
+                # rclone's remote "garage", configured entirely from these variables
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: ${S3_ENDPOINT}
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: ${S3_REGION}
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_SECRET_ACCESS_KEY
+                # rclone wants a writable home for its cache; the root filesystem is read-only
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                runAsUser: 65534
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 20m
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: dump
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

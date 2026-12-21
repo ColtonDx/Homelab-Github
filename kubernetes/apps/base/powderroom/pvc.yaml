@@ -1,0 +1,12 @@
+---
+# The app's SQLite database. Longhorn's default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: powderroom-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi

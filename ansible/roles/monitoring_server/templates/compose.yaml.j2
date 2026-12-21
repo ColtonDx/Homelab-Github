@@ -134,6 +134,16 @@ services:
 {% endfor %}
 
 {% endif %}
+{% if monitoring_server_plex_url %}
+  # Reads Plex's sessions API for Prometheus; reachable only on the stack's network, since its labels carry Plex user names and titles.
+  # Distroless with no shell, so its health is the plex-exporter scrape job, which the scrape-target-down alert watches
+  plex-exporter:
+    image: {{ monitoring_server_plex_exporter_image }}
+    container_name: plex-exporter
+    restart: unless-stopped
+    env_file: plex.env
+
+{% endif %}
 {% if monitoring_server_geoip | bool %}
   # Downloads GeoLite2-City into ./geoip once and exits; started by the weekly timer, never by "up"
   geoipupdate:

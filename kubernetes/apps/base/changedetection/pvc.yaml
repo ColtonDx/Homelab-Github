@@ -1,0 +1,13 @@
+---
+# The watch list, settings and every saved snapshot of each page (the Docker volume held about 70 MB). Longhorn's default
+# three copies, backed up nightly; grow it here if the history outgrows it
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: changedetection-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

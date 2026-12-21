@@ -1,0 +1,14 @@
+---
+# Backs up every volume in the default group (any volume without its own recurring jobs) each night, keeping two weeks
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: backup-daily
+  namespace: longhorn-system
+spec:
+  task: backup
+  cron: "0 3 * * *"
+  retain: 14
+  concurrency: 1
+  groups:
+    - default

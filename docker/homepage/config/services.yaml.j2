@@ -1,7 +1,7 @@
 ---
 # Rendered by ansible/playbooks/portainer/push-config.yaml; apps are built from domain, and hosts and devices use the homepage_url set on that inventory host
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
-{% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
+{% set kube_domain = (homepage.kubernetes_subdomain | default(kubernetes_subdomain | default('kube'))) ~ '.' ~ domain %}
 {# Icons come from the site's own icon repository (inventory homepage.icons_url), so the dashboard loads no images from public CDNs #}
 {% set icons_url = homepage.icons_url | default(undefined) | mandatory('Set homepage.icons_url in the inventory') %}
 {% macro host_url(host) %}{{ (hostvars[host] | default({})).homepage_url | default(undefined) | mandatory('Set homepage_url on inventory host ' ~ host) }}{% endmacro %}
@@ -19,11 +19,12 @@
             description: Automation UI
             server: my-docker
             container: semaphore
-        - Hashicorp Vault:
-            href: {{ host_url('hashicorp-vault') }}
-            icon: {{ icons_url }}/sh-hashicorp-vault.png
-            description: Secrets Management
-            siteMonitor: {{ host_url('hashicorp-vault') }}
+        - OpenBao:
+            href: {{ host_url('vault-1') }}
+            icon: {{ icons_url }}/mdi-shield-lock.svg
+            description: Secrets Management (cluster)
+            # The firewall lets Homepage's host reach the UI for this check only; Uptime Kuma still alerts on each member
+            siteMonitor: {{ host_url('vault-1') }}
         - Nginx Proxy Manager:
             href: https://nginx.{{ docker_domain }}
             icon: {{ icons_url }}/nginx-proxy-manager.svg
@@ -39,11 +40,11 @@
             container: bookstack
             description: Documentation
         - Homebox:
-            href: https://homebox.{{ docker_domain }}
+            href: https://homebox.{{ kube_domain }}
             icon: {{ icons_url }}/sh-homebox.png
-            server: my-docker
-            container: homebox
             description: Inventory Management
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health endpoint
+            siteMonitor: https://homebox.{{ kube_domain }}/api/v1/status
         - Karakeep:
             href: https://karakeep.{{ docker_domain }}
             icon: {{ icons_url }}/karakeep.png
@@ -59,16 +60,16 @@
 
     - Identity:
         - 2Fauth:
-            href: https://2f.{{ docker_domain }}/accounts
+            href: https://2fauth.{{ kube_domain }}/accounts
             icon: {{ icons_url }}/mdi-shield-lock.svg
-            server: my-docker
-            container: 2fauth
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health page
+            siteMonitor: https://2fauth.{{ kube_domain }}/up
             description: Two Factor Authentication
         - Vaultwarden:
-            href: https://vault.{{ docker_domain }}/
+            href: https://vault.{{ kube_domain }}/
             icon: {{ icons_url }}/sh-vaultwarden.png
             description: Password Manager
-            siteMonitor: https://vault.{{ docker_domain }}
+            siteMonitor: https://vault.{{ kube_domain }}/alive
 
 - Column 2:
     - Containers:
@@ -83,11 +84,6 @@
             icon: {{ icons_url }}/kasm.png
             description: Containerized Workspaces
             siteMonitor: {{ host_url('kasm') }}
-        - Rancher:
-            href: https://rancher.{{ kube_domain }}
-            icon: {{ icons_url }}/sh-rancher.png
-            description: Kubernetes Management
-            siteMonitor: https://rancher.{{ kube_domain }}
     - Compute:
         - PVE-VM-1:
             href: {{ host_url('PVE-VM-1') }}
@@ -104,6 +100,11 @@
             icon: {{ icons_url }}/proxmox.png
             description: Proxmox Hypervisor
             siteMonitor: {{ host_url('PVE-VM-3') }}
+        - PVE-Frigate:
+            href: {{ host_url('PVE-Frigate') }}
+            icon: {{ icons_url }}/proxmox.png
+            description: Proxmox host for Frigate
+            siteMonitor: {{ host_url('PVE-Frigate') }}
     - Storage:
         - TrueNAS Scale:
             href: {{ host_url('truenas-scale') }}
@@ -208,11 +209,11 @@
             href: https://app.crowdsec.net/
             icon: {{ icons_url }}/crowdsec.svg
         - ChangeDetection.io:
-            href: https://changedetection.{{ docker_domain }}
+            href: https://changedetection.{{ kube_domain }}
             icon: {{ icons_url }}/changedetection.png
             description: Website Change Notifications
-            server: my-docker
-            container: changedetection
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://changedetection.{{ kube_domain }}
         - Avocent KVM:
             href: {{ host_url('kvm') }}
             icon: {{ icons_url }}/sh-jetkvm.png
@@ -223,34 +224,38 @@
             description: Zigbee Gateway
             icon: {{ icons_url }}/sh-zigbee.png
     - Productivity:
-        - Guacamole:
-            href: https://guacamole.{{ docker_domain }}/guacamole
-            icon: {{ icons_url }}/guacamole.svg
-            server: my-docker
-            container: guacamole
-            description: Remote System Management, RDP & SSH
         - Omnitools:
-            href: https://omnitools.{{ docker_domain }}/
+            href: https://omnitools.{{ kube_domain }}/
             icon: {{ icons_url }}/sh-omnitools.png
-            server: my-docker
-            container: omnitools
             description: PDF and Image Tools
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://omnitools.{{ kube_domain }}
+        - Excalidraw:
+            href: https://excalidraw.{{ kube_domain }}
+            icon: {{ icons_url }}/sh-excalidraw.png
+            description: Whiteboard and diagrams
+            siteMonitor: https://excalidraw.{{ kube_domain }}
         - Cryptpad:
-            href: https://cryptpad.{{ docker_domain }}
+            href: https://cryptpad.{{ kube_domain }}
             icon: {{ icons_url }}/sh-cryptpad.png
-            server: my-docker
-            container: cryptpad
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://cryptpad.{{ kube_domain }}
             description: Secure Collaboration Docs
         - IT-Tools:
-            href: https://it-tools.{{ docker_domain }}
+            href: https://it-tools.{{ kube_domain }}
             icon: {{ icons_url }}/it-tools.png
-            server: my-docker
-            container: it-tools
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://it-tools.{{ kube_domain }}
+        - CyberChef:
+            href: https://cyberchef.{{ kube_domain }}
+            icon: {{ icons_url }}/cyberchef.png
+            description: Encode, decode and analyse data
+            siteMonitor: https://cyberchef.{{ kube_domain }}
         - withoutBG:
-            href: https://withoutbg.{{ docker_domain }}
+            href: https://withoutbg.{{ kube_domain }}
             icon: {{ icons_url }}/sh-withoutbg.png
-            server: my-docker
-            container: withoutbg
+            # Runs on Kubernetes, so the status dot checks the link
+            siteMonitor: https://withoutbg.{{ kube_domain }}
         - Worksuite:
             href: https://worksuite.{{ docker_domain }}
             icon: {{ icons_url }}/mdi-briefcase-outline.svg
@@ -264,82 +269,86 @@
             container: housebinder
             description: Household Records
         - PowderRoom:
-            href: https://powderroom.{{ docker_domain }}
+            href: https://powderroom.{{ kube_domain }}
             icon: {{ icons_url }}/mdi-ammunition.svg
-            server: my-docker
-            container: powderroom
+            # Runs on Kubernetes, so the status dot checks its health page
+            siteMonitor: https://powderroom.{{ kube_domain }}/health
             description: Shared Reloading Ledger
 
-- Media:
-    - S.P.O.G.:
-        href: https://web.{{ domain }}
-        icon: {{ icons_url }}/organizr.png
-        server: my-unraid
-        container: organizrv2
-        description: Single Pane of Glass - Media Management
-    - Plex:
-        href: https://app.plex.tv/desktop/#!/
-        icon: {{ icons_url }}/sh-plex.png
-        description: Media Server
-        siteMonitor: {{ host_url('plex') }}
-        widget:
-          type: tautulli
-          url: https://web.{{ domain }}/tautulli
-          key: "{{ '{{HOMEPAGE_VAR_TAUTULLI_TOKEN}}' }}"
-          enableUser: false # optional, defaults to false
-          showEpisodeNumber: true # optional, defaults to false
-          expandOneStreamToTwoRows: false # optional, defaults to true
-    - ROMM:
-        href: https://romm.{{ domain }}
-        icon: {{ icons_url }}/romm.png
-        server: my-unraid
-        container: romm
-        description: Retro Game Manager
-    - Navidrome:
-        href: https://media.{{ domain }}/music
-        icon: {{ icons_url }}/navidrome.png
-        server: my-unraid
-        container: navidrome
-        description: Music
-    - Komga:
-        href: https://media.{{ domain }}/textbooks
-        icon: {{ icons_url }}/komga.png
-        server: my-unraid
-        container: komga
-        description: Comics
-    - Audiobookshelf:
-        href: https://media.{{ domain }}
-        icon: {{ icons_url }}/audiobookshelf.png
-        server: my-unraid
-        container: audiobookshelf
-        description: Audiobooks
-    - Kavita:
-        href: https://media.{{ domain }}/books
-        icon: {{ icons_url }}/kavita.png
-        server: my-unraid
-        container: kavita
-        description: eBooks
-    - Berserk:
-        href: https://berserk.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-sword.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://berserk.{{ docker_domain }}
-        description: BerserkTCG
-    - Gametable:
-        href: https://magic.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-cards-playing.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://magic.{{ docker_domain }}
-        description: GameTable
-    - TvSync:
-        href: https://tvsync.{{ domain }}
-        icon: {{ icons_url }}/mdi-television-play.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://tvsync.{{ domain }}
-        description: TV sync
-    - Plexbuster:
-        href: https://plexbuster.{{ docker_domain }}
-        icon: {{ icons_url }}/mdi-ghost.svg
-        # Not a Docker container Homepage can see, so the status dot checks the link
-        siteMonitor: https://plexbuster.{{ docker_domain }}
-        description: Plexbuster
+# Media and Games stack in the fourth column
+- Column 4:
+    - Media:
+        - S.P.O.G.:
+            href: https://web.{{ domain }}
+            icon: {{ icons_url }}/organizr.png
+            server: my-unraid
+            container: organizrv2
+            description: Single Pane of Glass - Media Management
+        - Plex:
+            href: https://app.plex.tv/desktop/#!/
+            icon: {{ icons_url }}/sh-plex.png
+            description: Media Server
+            siteMonitor: {{ host_url('plex') }}
+            widget:
+              type: tautulli
+              url: https://web.{{ domain }}/tautulli
+              key: "{{ '{{HOMEPAGE_VAR_TAUTULLI_TOKEN}}' }}"
+              enableUser: false # optional, defaults to false
+              showEpisodeNumber: true # optional, defaults to false
+              expandOneStreamToTwoRows: false # optional, defaults to true
+        - Navidrome:
+            href: https://media.{{ domain }}/music
+            icon: {{ icons_url }}/navidrome.png
+            server: my-unraid
+            container: navidrome
+            description: Music
+        - Komga:
+            href: https://media.{{ domain }}/textbooks
+            icon: {{ icons_url }}/komga.png
+            server: my-unraid
+            container: komga
+            description: Comics
+        - Audiobookshelf:
+            href: https://media.{{ domain }}
+            icon: {{ icons_url }}/audiobookshelf.png
+            server: my-unraid
+            container: audiobookshelf
+            description: Audiobooks
+        - Kavita:
+            href: https://media.{{ domain }}/books
+            icon: {{ icons_url }}/kavita.png
+            server: my-unraid
+            container: kavita
+            description: eBooks
+        - TvSync:
+            href: https://tvsync.{{ domain }}
+            icon: {{ icons_url }}/mdi-television-play.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://tvsync.{{ domain }}
+            description: TV sync
+        - Plexbuster:
+            href: https://plexbuster.{{ docker_domain }}
+            icon: {{ icons_url }}/mdi-ghost.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://plexbuster.{{ docker_domain }}
+            description: Plexbuster
+    - Games:
+        - Gametable:
+            href: https://magic.{{ docker_domain }}
+            icon: {{ icons_url }}/mdi-cards-playing.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://magic.{{ docker_domain }}
+            description: GameTable
+        - Berserk:
+            # The dev server's copy
+            href: https://berserktcg.dev.{{ domain }}
+            icon: {{ icons_url }}/mdi-sword.svg
+            # Not a Docker container Homepage can see, so the status dot checks the link
+            siteMonitor: https://berserktcg.dev.{{ domain }}
+            description: BerserkTCG
+        - ROMM:
+            href: https://romm.{{ domain }}
+            icon: {{ icons_url }}/romm.png
+            server: my-unraid
+            container: romm
+            description: Retro Game Manager

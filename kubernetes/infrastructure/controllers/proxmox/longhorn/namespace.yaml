@@ -1,0 +1,10 @@
+---
+# Longhorn's manager and instance managers need host access to attach volumes, which Talos' default pod security level refuses
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: longhorn-system
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

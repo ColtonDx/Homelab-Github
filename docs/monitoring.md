@@ -21,6 +21,7 @@ One monitoring server runs Grafana, Prometheus, Loki and Alloy in Docker, built 
 | Linux hosts and the Proxmox nodes | Grafana Alloy on each host pushes metrics (CPU, memory, disk, network, systemd units) and the journal, plus container logs on Docker hosts | `deployment/monitoring-client.yaml` (role `monitoring_client`) for every host in the inventory's `monitoring_clients` group; the Proxmox nodes are reached with their Vault-signed SSH certificate |
 | Proxmox cluster | A Proxmox exporter reads the API with a read-only token: every node and guest | `monitoring_server_pve_targets` |
 | Firewall | An OPNsense exporter reads the API (interfaces, gateways, firewall, Unbound, DHCP); firewall logs arrive as syslog and are parsed into action, direction and interface labels, with a country label on outbound WAN traffic when GeoIP is on | `monitoring_server_opnsense_*`, `monitoring_server_filterlog_wan_interfaces`, `monitoring_server_geoip` |
+| Plex | A Plex exporter reads the sessions API (streams, transcodes, users, bandwidth); hosts with an Intel iGPU can also sample its engine load with intel_gpu_top into Alloy's textfile collector | `monitoring_server_plex_url`, `monitoring_client_intel_gpu` |
 | Network gear | Syslog to Alloy on the server: RFC 3164 on UDP 514, RFC 5424 on UDP and TCP 5514 | `monitoring_server_syslog_listeners`; the ICX switch's `logging host` line is in its inventory config (`network/icx-config.yaml`) |
 | Other services | Extra Prometheus scrape jobs | `monitoring_server_scrape_jobs` |
 

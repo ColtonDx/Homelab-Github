@@ -64,6 +64,8 @@
       If this host's key is new, add this line
       to the {{ backup_push_user | default('backup') }} user's SSH public keys on {{ backup_push_host }}, then re-run:
       {{ backup_push_authorized }}
+      If it says "Permission denied" on the folder, make sure {{ backup_push_root }}/{{ backup_push_folder }}
+      is owned by the {{ backup_push_user | default('backup') }} user with read, write and execute.
   when: backup_push_result.rc != 0
 
 - name: Report the copy

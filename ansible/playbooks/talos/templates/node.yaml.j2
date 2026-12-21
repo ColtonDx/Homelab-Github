@@ -1,12 +1,24 @@
-# Rendered by ansible/playbooks/talos/init-cluster.yaml for one node: install disk, hostname, static address, and the VIP on controlplane nodes
+# Rendered by ansible/playbooks/talos/init-cluster.yaml for one node: install disk, hostname, resolvers, static address, the VIP on controlplane nodes and any node labels
 ---
 machine:
+{% if talos_node.labels | default({}) | length > 0 %}
+  # Kubernetes labels from the host's talos_node.labels, so apps can be placed on nodes that suit them (e.g. more memory)
+  nodeLabels:
+{% for key, value in talos_node.labels.items() %}
+    {{ key }}: {{ value | string | to_json }}
+{% endfor %}
+{% endif %}
   install:
     # The OS disk; the Longhorn disk is found by size instead, so a device rename cannot point that at this one
     disk: {{ talos_node.install_disk }}
     wipe: false
   network:
     hostname: {{ talos_node.name }}
+    # The LAN's resolvers, so internal names (OpenBao and the like) resolve; without them Talos uses public resolvers
+    nameservers:
+{% for ns in talos_cfg.nameservers | default([talos_node.gateway]) %}
+      - {{ ns }}
+{% endfor %}
     interfaces:
       - interface: {{ talos_node.interface }}
         addresses:

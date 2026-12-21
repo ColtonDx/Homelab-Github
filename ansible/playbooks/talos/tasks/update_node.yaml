@@ -19,6 +19,13 @@
       - --dry-run
   register: talos_dry_run
   changed_when: false
+  check_mode: false
+
+# In check mode this is the whole result for the node
+- name: "Show what would change on {{ talos_update_node.name }}"
+  ansible.builtin.debug:
+    msg: "{{ (talos_dry_run.stdout ~ talos_dry_run.stderr).splitlines() }}"
+  when: ansible_check_mode
 
 # auto lets Talos decide between applying live and rebooting, depending on what changed
 - name: "Apply the new config to {{ talos_update_node.name }}"

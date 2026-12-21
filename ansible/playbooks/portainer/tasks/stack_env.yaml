@@ -3,10 +3,11 @@
 # Inventory: docker_stack_vars applies to every stack, docker_app_vars.<app_name> to one; secrets belong in Vault, not here
 # Lowest to highest precedence: docker_stack_vars, docker_app_vars.<app_name>, the app's Vault path
 # The Vault path is the app name; docker_app_vault_paths in the inventory remaps it, and vault_app_kv_path overrides both
+# docker_app_vault_prefix (e.g. apps/, set per Semaphore environment) goes in front of the name or remapped path
 - name: Resolve this app's Vault path and inventory settings
   ansible.builtin.set_fact:
     stack_app_kv_path: >-
-      {{ vault_app_kv_path | default((docker_app_vault_paths | default({})).get(app_name, app_name), true) }}
+      {{ vault_app_kv_path | default(docker_app_vault_prefix | default('') ~ (docker_app_vault_paths | default({})).get(app_name, app_name), true) }}
     stack_inventory_vars: "{{ docker_stack_vars | default({}) | combine((docker_app_vars | default({}))[app_name] | default({})) }}"
   # A secret put in the inventory by mistake must not reach the log
   no_log: true

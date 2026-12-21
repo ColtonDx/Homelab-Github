@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# Sends this service's HTTP and HTTPS through the outbound proxy; lab addresses go direct
+[Service]
+{% for name in ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'] %}
+Environment="{{ name }}={{ egress_proxy_client_url }}"
+{% endfor %}
+Environment="NO_PROXY={{ egress_proxy_client_no_proxy | join(',') }}"
+Environment="no_proxy={{ egress_proxy_client_no_proxy | join(',') }}"

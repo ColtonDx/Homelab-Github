@@ -1,0 +1,29 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file (Longhorn upgrades one minor version at a time)
+# The UI has no ingress: reach it with kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: longhorn
+  namespace: longhorn-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: longhorn
+      version: 1.12.2
+      sourceRef:
+        kind: HelmRepository
+        name: longhorn
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    defaultSettings:
+      # The data disk Talos mounts on every node (UserVolumeConfig longhorn in ansible/playbooks/talos)
+      defaultDataPath: /var/mnt/longhorn
+      # When a node stops answering, force-delete its pods so their volumes can attach on another node; otherwise a
+      # single-copy app with a volume stays down until the node returns
+      nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod

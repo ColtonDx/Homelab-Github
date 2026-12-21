@@ -1,9 +1,24 @@
 ---
-# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives and encrypts the copy and pushes it
-# to the backup server (tasks/push_backup.yaml, folder Plex)
+# Backs up Plex Media Server's data: stops Plex briefly to copy it, restarts Plex, then archives, encrypts and splits the copy into parts.
+# The runner pulls one part at a time and pushes it to the backup server itself (tasks/push_backup.yaml, folder Plex), so Plex never connects to it
+# Inventory: plex_backup_part_size (default 1G, a split size) sets the most the runner holds at once
 # Extra vars: target_hosts (default plex)
 # Inventory: plex_data_dir and plex_service_name (default plexmediaserver) override the defaults; backup_push_host and backup_push_root (push_backup.yaml)
 # Inventory: backup_age_recipients (required) lists the age public keys the archive is encrypted to; the matching private key is kept off this host
+# Inventory: plex_backup_window_minutes (default 20) caps the Uptime Kuma window opened while Plex is stopped; the Kuma login comes from Vault (connect_kuma.yaml)
+# Inventory: backup_relay_dir moves the runner's relay folder (default: the system temp folder)
+# A private folder on the runner holds the encrypted archives between the pull and the push
+- name: Prepare the runner's relay folder
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create the relay folder
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: plex_backup_relay_
+        path: "{{ backup_relay_dir | default(omit) }}"
+      register: plex_relay
+
 - name: Back up Plex Media Server
   hosts: "{{ target_hosts | default('plex') }}"
   become: true
@@ -17,6 +32,8 @@
     temp_dir: "/tmp/plex_backup_{{ stamp }}"
     temp_archive: "/tmp/plex_backup_{{ stamp }}.tar.gz"
     temp_encrypted: "/tmp/plex_backup_{{ stamp }}.tar.gz.age"
+    # Parts sort in order, so a restore joins them with cat
+    temp_part_prefix: "{{ temp_encrypted }}.part-"
     # Items under the data directory worth keeping; any a given Plex version lacks are skipped
     include_items:
       - Codecs
@@ -37,7 +54,7 @@
         fail_msg: Set backup_age_recipients (age public keys) in the inventory; Plex backups are always encrypted.
         quiet: true
 
-    # age encrypts to public keys, so this host can write backups but never read them back; rsync copies them to the backup server
+    # age encrypts to public keys, so this host can write backups but never read them back; the runner pulls them with rsync
     - name: Install age and rsync
       ansible.builtin.package:
         name: [age, rsync]
@@ -50,8 +67,16 @@
       loop: "{{ include_items }}"
       register: item_stats
 
+    # Opened before Plex stops, so the stop raises no Uptime Kuma alert
+    - name: Open an Uptime Kuma maintenance window
+      ansible.builtin.include_tasks: tasks/kuma_window.yaml
+      vars:
+        backup_window_state: present
+        backup_window_service: Plex
+        backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
+
     # Plex is only stopped inside this block, so the rescue and cleanup below always run around it
-    - name: Copy Plex data, archive it and push it to the backup server
+    - name: Copy Plex data, archive it and hand it to the runner
       block:
         # Plex must be stopped so its databases are copied in a consistent state
         - name: Stop Plex Media Server
@@ -82,6 +107,14 @@
             name: "{{ service_name }}"
             state: started
 
+        # Plex is back, so alerting resumes now rather than when the window expires
+        - name: Close the Uptime Kuma maintenance window
+          ansible.builtin.include_tasks: tasks/kuma_window.yaml
+          vars:
+            backup_window_state: absent
+            backup_window_service: Plex
+            backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
+
         # Preferences.xml holds the Plex account token, so the archive is readable only by root
         - name: Create the archive from the copied data
           community.general.archive:
@@ -96,12 +129,36 @@
             argv: "{{ ['age'] + (['-r'] | product(backup_age_recipients) | flatten) + ['-o', temp_encrypted, temp_archive] }}"
           changed_when: true
 
-        # Over SSH with a key that can only add files to the Plex folder; the server's snapshots keep the history
-        - name: Copy the backup to the backup server
-          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
+        # The plain archive is no longer needed once encrypted, so Plex's disk holds at most two copies at a time
+        - name: Remove the unencrypted archive
+          ansible.builtin.file:
+            path: "{{ temp_archive }}"
+            state: absent
+
+        # Fixed-size parts, so the runner never needs room for the whole archive
+        - name: Split the encrypted archive into parts
+          ansible.builtin.command:
+            argv: [split, -b, "{{ plex_backup_part_size | default('1G') }}", -d, -a, "4", "{{ temp_encrypted }}", "{{ temp_part_prefix }}"]
+          changed_when: true
+
+        - name: Remove the whole encrypted archive
+          ansible.builtin.file:
+            path: "{{ temp_encrypted }}"
+            state: absent
+
+        - name: List the parts
+          ansible.builtin.find:
+            paths: /tmp
+            patterns: "{{ temp_part_prefix | basename }}*"
+          register: plex_parts
+
+        - name: Relay each part through the runner
+          ansible.builtin.include_tasks: tasks/plex_relay_part.yaml
+          loop: "{{ plex_parts.files | map(attribute='path') | sort }}"
+          loop_control:
+            loop_var: part
           vars:
-            backup_push_folder: Plex
-            backup_push_files: ["{{ temp_encrypted }}"]
+            relay_dir: "{{ hostvars['localhost'].plex_relay.path }}"
 
       rescue:
         # Never leave Plex down because a step after stopping it failed
@@ -110,18 +167,57 @@
             name: "{{ service_name }}"
             state: started
 
-        # Re-raise so the run still reports the failure
-        - name: Fail the run after restoring Plex
-          ansible.builtin.fail:
-            msg: "Plex backup failed at '{{ ansible_failed_task.name }}'; Plex was restarted and temporary files removed."
+        # Harmless if it was already closed
+        - name: Close the Uptime Kuma maintenance window after a failure
+          ansible.builtin.include_tasks: tasks/kuma_window.yaml
+          vars:
+            backup_window_state: absent
+            backup_window_service: Plex
+            backup_window_minutes: "{{ plex_backup_window_minutes | default(20) }}"
+
+        # Recorded rather than raised here, so the runner's play still clears the relay folder; that play fails the run
+        - name: Record the failure
+          ansible.builtin.set_fact:
+            plex_backup_error: "Plex backup failed at '{{ ansible_failed_task.name }}'; Plex was restarted and temporary files removed."
 
       always:
-        # Remove the temporary copy and archive whether the backup worked or not
+        # Remove the temporary copy, archive and any parts left by a failure, whether the backup worked or not
+        - name: Find leftover parts
+          ansible.builtin.find:
+            paths: /tmp
+            patterns: "{{ temp_part_prefix | basename }}*"
+          register: plex_leftover_parts
+
+        # No diff: it would list every file in the Plex copy and slow the run to a crawl
         - name: Clean up temporary files
           ansible.builtin.file:
             path: "{{ item }}"
             state: absent
-          loop:
-            - "{{ temp_dir }}"
-            - "{{ temp_archive }}"
-            - "{{ temp_encrypted }}"
+          diff: false
+          loop: "{{ [temp_dir, temp_archive, temp_encrypted] + plex_leftover_parts.files | map(attribute='path') | list }}"
+
+# Reports a failure on the Plex side and clears the runner's relay folder either way
+- name: Finish on the runner
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Report the result and clear the relay folder
+      block:
+        - name: Fail the run if the Plex side failed
+          ansible.builtin.fail:
+            msg: "{{ plex_errors | join('; ') }}"
+          vars:
+            plex_errors: "{{ query('ansible.builtin.inventory_hostnames', target_hosts | default('plex')) | map('extract', hostvars) | selectattr('plex_backup_error', 'defined') | map(attribute='plex_backup_error') | list }}"
+          when: plex_errors | length > 0
+
+        # Catches a Plex host that never got as far as the relay, e.g. unreachable
+        - name: Require that the Plex host finished
+          ansible.builtin.assert:
+            that: query('ansible.builtin.inventory_hostnames', target_hosts | default('plex')) | map('extract', hostvars) | selectattr('plex_parts', 'defined') | list | length > 0
+            fail_msg: The Plex host never reached the relay, so nothing was pushed
+            quiet: true
+      always:
+        - name: Remove the relay folder
+          ansible.builtin.file:
+            path: "{{ plex_relay.path }}"
+            state: absent

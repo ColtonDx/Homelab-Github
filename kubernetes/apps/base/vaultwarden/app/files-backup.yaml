@@ -1,0 +1,96 @@
+---
+# A nightly copy of the app's files (attachments, Sends, its key) to the bucket (files/vaultwarden/), next to the database dumps.
+# Files changed or deleted since the last run are kept under a dated folder for 30 days. The icon cache is skipped (it refills itself)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vaultwarden-files-backup
+spec:
+  schedule: "45 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          # The disk can only be attached to one node, so run next to the app
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: vaultwarden
+                  topologyKey: kubernetes.io/hostname
+          securityContext: # The app's user, so it can read the app's private key file
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  rclone sync /data "garage:$BUCKET/files/vaultwarden/current" --exclude "icon_cache/**" --exclude "tmp/**"
+                  --backup-dir "garage:$BUCKET/files/vaultwarden/changed/$(date -u +%Y-%m-%d)" &&
+                  rclone delete --min-age 30d "garage:$BUCKET/files/vaultwarden/changed/" &&
+                  rclone rmdirs --leave-root "garage:$BUCKET/files/vaultwarden/changed/"
+              env:
+                - name: BUCKET
+                  value: ${CNPG_BACKUP_BUCKET}
+                # rclone's remote "garage", configured entirely from these variables
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: ${S3_ENDPOINT}
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: ${S3_REGION}
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_SECRET_ACCESS_KEY
+                # rclone wants a writable home for its cache; the root filesystem is read-only
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 20m
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: vaultwarden-data
+                readOnly: true
+            - name: tmp
+              emptyDir: {}

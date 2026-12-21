@@ -1,0 +1,122 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookstack
+  labels:
+    app: bookstack
+spec:
+  # One copy: its uploads are files on a disk only one node can attach. If its node fails, Kubernetes starts it on another node
+  # and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bookstack
+  template:
+    metadata:
+      labels:
+        app: bookstack
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bookstack
+          # Tag and digest (the version the Docker stack runs), so an upgrade is a reviewed change to this file
+          image: lscr.io/linuxserver/bookstack:v26.12.1-ls306@sha256:7d4ed5088c55a7c4c32cbd50619928bdbc8f928a7e266f8b5b2388cd38f4662c
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: Etc/UTC
+            - name: APP_URL # Its own address, used in every link it makes
+              value: https://bookstack.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bookstack
+                  key: APP_KEY
+            - name: DB_HOST
+              value: bookstack-mariadb
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_DATABASE
+              value: Bookstack
+            - name: DB_USERNAME
+              value: Bookstack
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bookstack
+                  key: DB_PASSWORD
+          # Like the Docker stack: linuxserver's start-up runs as root to hand /config to the app's user and drop to it, and its web
+          # server listens on port 80, so it keeps only the capabilities that needs
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID", "NET_BIND_SERVICE"]
+          startupProbe: # Database migrations run at start; allow it up to 10 minutes
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe: # Only receive traffic once the app and its database answer
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: bookstack-config
+---
+# A stable in-cluster address for the app, whichever node it runs on
+apiVersion: v1
+kind: Service
+metadata:
+  name: bookstack
+spec:
+  selector:
+    app: bookstack
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

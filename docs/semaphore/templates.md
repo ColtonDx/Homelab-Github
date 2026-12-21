@@ -14,6 +14,7 @@ Each template names these by their Semaphore name. Create them first when rebuil
 | Repository | Proxmox PACT Github | [Proxmox-P.A.C.T.](https://github.com/ColtonDx/Proxmox-P.A.C.T.), which builds the VM templates the Terraform projects clone |
 | Inventory | Gitlab Ansible Inventory | The private inventory repo's `inventory/` folder, type File |
 | Environment | Hashicorp Secrets | Vault access and service URLs, listed below |
+| Environment | OpenBao \| infra | The same variables for the infra tier, with `VAULT_ADDR` on the runner's local OpenBao agent |
 | Environment | Proxmox-PACT-Variables | Variables for the PACT build script; see that repo for what it reads |
 | Environment | Empty | No variables, for jobs that need nothing from Vault |
 | View | Proxmox, Kubernetes, Netbox, Backups | Tabs that group the templates; templates with no view show under All |
@@ -45,17 +46,19 @@ Optional: `NETBOX_URL` is the fallback when the inventory has no `netbox_url`, f
 | Proxmox \| Terraform - Delete PVE VM | Proxmox | [proxmox-terraform-delete-pve-vm.yaml](../../semaphore/templates/proxmox-terraform-delete-pve-vm.yaml) | `ansible/playbooks/terraform-adhoc-vm/delete-vm.yaml` |
 | Proxmox \| Update Nodes | Proxmox | [proxmox-update-nodes.yaml](../../semaphore/templates/proxmox-update-nodes.yaml) | `ansible/playbooks/proxmox/update-proxmox.yaml` |
 | Terraform \| Project Runner | Proxmox | [terraform-project-runner.yaml](../../semaphore/templates/terraform-project-runner.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
+| OpenBao \| Access | Proxmox | [openbao-access.yaml](../../semaphore/templates/openbao-access.yaml) | `ansible/playbooks/terraform/build-project.yaml` |
+| Egress \| Proxy | Proxmox | [egress-proxy.yaml](../../semaphore/templates/egress-proxy.yaml) | `ansible/playbooks/deployment/egress-proxy.yaml` |
 | Netbox \| Seed | Netbox | [netbox-seed.yaml](../../semaphore/templates/netbox-seed.yaml) | `ansible/playbooks/netbox/seed.yaml` |
 | Netbox \| Sync | Netbox | [netbox-sync.yaml](../../semaphore/templates/netbox-sync.yaml) | `ansible/playbooks/netbox/sync-netbox.yaml` |
 | Backup \| DVBM Job | Backups | [backup-dvbm-job.yaml](../../semaphore/templates/backup-dvbm-job.yaml) | `ansible/playbooks/backups/dvbm-backup.yaml` |
 | Backup \| Gitlab | Backups | [backup-gitlab.yaml](../../semaphore/templates/backup-gitlab.yaml) | `ansible/playbooks/backups/gitlab-backup.yaml` |
 | Backup \| Plex | Backups | [backup-plex.yaml](../../semaphore/templates/backup-plex.yaml) | `ansible/playbooks/backups/plex-backup.yaml` |
-| Backup \| Vault | Backups | [backup-vault.yaml](../../semaphore/templates/backup-vault.yaml) | `ansible/playbooks/backups/vault-backup.yaml` |
 | Backup \| OPNsense | Backups | [backup-opnsense.yaml](../../semaphore/templates/backup-opnsense.yaml) | `ansible/playbooks/backups/opnsense-backup.yaml` |
 | Host \| Docker | (none) | [host-docker.yaml](../../semaphore/templates/host-docker.yaml) | `ansible/playbooks/deployment/host-docker.yaml` |
 | Host \| Dev | (none) | [host-dev.yaml](../../semaphore/templates/host-dev.yaml) | `ansible/playbooks/deployment/host-dev.yaml` |
 | Host \| Firewall | (none) | [host-firewall.yaml](../../semaphore/templates/host-firewall.yaml) | `ansible/playbooks/deployment/host-firewall.yaml` |
 | Host \| Firewall JIT | (none) | [host-firewall-jit.yaml](../../semaphore/templates/host-firewall-jit.yaml) | `ansible/playbooks/deployment/host-firewall-jit.yaml` |
+| Host \| Hardening | (none) | [host-hardening.yaml](../../semaphore/templates/host-hardening.yaml) | `ansible/playbooks/deployment/host-hardening.yaml` |
 | Linux Updates | (none) | [linux-updates.yaml](../../semaphore/templates/linux-updates.yaml) | `ansible/playbooks/maintenance/update-linux.yaml` |
 | Portainer Stack Creation | (none) | [portainer-stack-creation.yaml](../../semaphore/templates/portainer-stack-creation.yaml) | `ansible/playbooks/portainer/deploy-stack.yaml` |
 | Portainer Stack Update | (none) | [portainer-stack-update.yaml](../../semaphore/templates/portainer-stack-update.yaml) | `ansible/playbooks/portainer/update-stack.yaml` |

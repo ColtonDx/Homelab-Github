@@ -1,0 +1,11 @@
+---
+# Alloy, which scrapes the cluster's metrics and pushes them to the monitoring server, where the alert rules live; kube-state-metrics
+# turns what the cluster has requested (capacity, requests, limits, restarts) into metrics for it to scrape
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - push-password.yaml
+  - repository.yaml
+  - release.yaml
+  - kube-state-metrics.yaml

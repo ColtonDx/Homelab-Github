@@ -2,6 +2,7 @@
 # Task file: issues, renews and installs one ACME (Let's Encrypt) certificate with acme.sh over a Cloudflare DNS-01 challenge; each app playbook includes it with its own settings
 # Required: cloudflare_api_token and acme_email (from Vault), acme_domain, acme_ssl_dir, acme_key_path, acme_fullchain_path, acme_reloadcmd (from the app playbook)
 # Optional: acme_ssl_owner and acme_ssl_group (default root), acme_renew_days (default 30), acme_force (default false) to renew whatever the expiry
+# Optional: acme_alt_domains, extra names the certificate also covers; a certificate missing one of them is reissued
 # Issues when acme.sh holds no certificate, renews when it expires within acme_renew_days or when forced, and installs whenever the service's copy differs
 # acme.sh saves the paths and reload command, so later renewals need only renew-certificates.yaml or its nightly cron
 # A host that registers in OPNsense Dnsmasq (dnsmasq_reservation set) also gets a DNS-only record for acme_domain pointing at its ansible_host
@@ -137,12 +138,14 @@
   ansible.builtin.set_fact:
     acme_store_dir: "/root/.acme.sh/{{ acme_domain }}_ecc"
     acme_store_fullchain: "/root/.acme.sh/{{ acme_domain }}_ecc/fullchain.cer"
+    # acme.sh takes each name after its own -d
+    acme_domain_args: "{{ ['-d'] | product([acme_domain] + acme_alt_domains | default([])) | flatten }}"
 
 # Request the certificate through a Cloudflare DNS challenge; skipped once a key exists for the domain
 # The token goes in through the environment, so it never appears in a command line, script text or the process list
 - name: Issue certificate using Cloudflare DNS
   ansible.builtin.command:
-    argv: [/root/.acme.sh/acme.sh, --issue, --dns, dns_cf, -d, "{{ acme_domain }}", --keylength, ec-256]
+    argv: "{{ ['/root/.acme.sh/acme.sh', '--issue', '--dns', 'dns_cf'] + acme_domain_args + ['--keylength', 'ec-256'] }}"
     creates: "{{ acme_store_dir }}/{{ acme_domain }}.key"
   environment:
     CF_Token: "{{ cloudflare_api_token }}"
@@ -157,6 +160,37 @@
     msg: "{{ (acme_issue.stdout_lines | default([]) + acme_issue.stderr_lines | default([]))[-15:] | map('replace', cloudflare_api_token, '<redacted>') | list }}"
   when: acme_issue.rc | default(0) != 0
 
+# The names the certificate holds now, to catch one issued before an extra name was added
+- name: Read the certificate's names
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -ext, subjectAltName, -in, "{{ acme_store_fullchain }}"]
+  register: acme_san
+  changed_when: false
+  check_mode: false
+  when:
+    - acme_issue is not changed
+    - acme_alt_domains | default([]) | length > 0
+
+# A renewal keeps the old names, so a missing extra name needs a fresh issue
+- name: Reissue with the extra names
+  ansible.builtin.command:
+    argv: "{{ ['/root/.acme.sh/acme.sh', '--issue', '--force', '--dns', 'dns_cf'] + acme_domain_args + ['--keylength', 'ec-256'] }}"
+  environment:
+    CF_Token: "{{ cloudflare_api_token }}"
+    CF_Email: "{{ acme_email }}"
+  register: acme_reissue
+  changed_when: acme_reissue.rc == 0
+  failed_when: false
+  when:
+    - acme_san is not skipped
+    - acme_alt_domains | map('regex_replace', '^', 'DNS:') | reject('in', acme_san.stdout | default('')) | list | length > 0
+  no_log: true
+
+- name: Report a failed reissue
+  ansible.builtin.fail:
+    msg: "{{ (acme_reissue.stdout_lines | default([]) + acme_reissue.stderr_lines | default([]))[-15:] | map('replace', cloudflare_api_token, '<redacted>') | list }}"
+  when: acme_reissue.rc | default(0) != 0
+
 # Exits 1 when the certificate expires within acme_renew_days, which includes one already expired
 - name: Check the certificate's expiry
   ansible.builtin.command:
@@ -165,7 +199,9 @@
   changed_when: false
   failed_when: acme_expiry_check.rc not in [0, 1]
   check_mode: false
-  when: acme_issue is not changed
+  when:
+    - acme_issue is not changed
+    - acme_reissue is not changed
 
 # Renews now when forced or close to expiry; otherwise acme.sh's nightly cron keeps its own schedule
 - name: Renew the certificate
@@ -179,6 +215,7 @@
   failed_when: false
   when:
     - acme_issue is not changed
+    - acme_reissue is not changed
     - (acme_force | default(false) | bool) or (acme_expiry_check.rc | default(0)) == 1
   no_log: true
 

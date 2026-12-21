@@ -1,0 +1,21 @@
+# Managed by Ansible (role openbao_agent): one OpenBao agent per tier (the instance name); starts only once the tier is enrolled
+[Unit]
+Description=OpenBao agent for the %i tier
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists={{ openbao_agent_config_dir }}/%i/secret_id
+
+[Service]
+User={{ openbao_agent_user }}
+Group={{ openbao_agent_user }}
+ExecStart=/usr/bin/bao agent -config={{ openbao_agent_config_dir }}/%i/agent.hcl
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+---
+# PowderRoom: a shared reloading ledger for a few friends (built by the development group). One copy, its SQLite database on one
+# Longhorn volume (three copies across the nodes, backed up nightly by Longhorn), so it follows the app to whichever node it moves to
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: powderroom
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml

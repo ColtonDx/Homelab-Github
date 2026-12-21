@@ -3,6 +3,8 @@
 # A host with nothing to install, and no pending reboot when reboot=true, is only checked: no services stop and no maintenance window opens
 # Extra vars: target_hosts (default linux), distro_upgrade (default false), reboot (default false)
 # Inventory: update_stop_services on a host or group lists services to stop (bare names get .service); an extra var of the same name overrides it
+# Inventory: update_hold_packages lists packages held at their installed version (apt-mark hold), so no update moves them; update_release_packages
+# lists packages to release again. A hold is kept on the host, so unattended upgrades respect it too
 # Hosts with kuma_monitor get an Uptime Kuma maintenance window while services are stopped or the host reboots; patch_window_minutes (default 30) sets its length, skip_maintenance_window=true turns it off
 - hosts: "{{ target_hosts | default('linux') }}"
   serial: 1
@@ -44,6 +46,28 @@
           until: apt_refresh is not failed
           vars:
             apt_refresh_problems: "{{ (apt_refresh.stdout_lines | default([]) + apt_refresh.stderr_lines | default([])) | select('match', '^(E:|Err:|W: (Failed to fetch|Some index files failed))') | list }}"
+          when: ansible_facts['os_family'] == "Debian"
+
+        # Only installed packages can be held or released
+        - name: List installed packages (Debian-based)
+          ansible.builtin.package_facts:
+          when:
+            - ansible_facts['os_family'] == "Debian"
+            - (update_hold_packages | default([]) + update_release_packages | default([])) | length > 0
+
+        # Holds stay on the host until released here, so a package stays on its version even outside this playbook
+        - name: Hold the packages the inventory pins (Debian-based)
+          ansible.builtin.dpkg_selections:
+            name: "{{ item }}"
+            selection: hold
+          loop: "{{ update_hold_packages | default([]) | select('in', ansible_facts.packages | default({})) | list }}"
+          when: ansible_facts['os_family'] == "Debian"
+
+        - name: Release packages the inventory no longer pins (Debian-based)
+          ansible.builtin.dpkg_selections:
+            name: "{{ item }}"
+            selection: install
+          loop: "{{ update_release_packages | default([]) | select('in', ansible_facts.packages | default({})) | list }}"
           when: ansible_facts['os_family'] == "Debian"
 
         # A dry run of the same upgrade the apt step below performs; each Inst line is a package it would install or upgrade

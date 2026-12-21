@@ -12,11 +12,12 @@
       - not monitoring_server_gateway | bool or (monitoring_server_push_password | length > 0 and monitoring_server_read_password | length > 0)
       - monitoring_server_opnsense_address | length == 0
         or (monitoring_server_opnsense_api_key | default('') | length > 0 and monitoring_server_opnsense_api_secret | default('') | length > 0)
+      - monitoring_server_plex_url | length == 0 or monitoring_server_plex_token | default('') | length > 0
       - not monitoring_server_geoip | bool
         or (monitoring_server_maxmind_account_id | default('') | string | length > 0 and monitoring_server_maxmind_license_key | default('') | length > 0)
     fail_msg: >-
       Load monitoring_server_grafana_admin_password, monitoring_server_discord_webhook_url, each scrape job's token, with Proxmox targets the Proxmox token id
-      (user@realm!name) and secret, with the gateway the push and read passwords, with an OPNsense address its API key and secret, and with GeoIP the
+      (user@realm!name) and secret, with the gateway the push and read passwords, with an OPNsense address its API key and secret, with a Plex address its token, and with GeoIP the
       MaxMind account ID and license key (from Vault) before applying this role."
     quiet: true
 
@@ -84,6 +85,17 @@
     mode: "0600"
   no_log: true
   when: monitoring_server_opnsense_address | length > 0
+
+# The Plex token, in its own file so only the Plex exporter sees it
+- name: Write the Plex exporter's environment file
+  ansible.builtin.template:
+    src: plex.env.j2
+    dest: "{{ monitoring_server_dir }}/plex.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: monitoring_server_plex_url | length > 0
 
 # The MaxMind account the GeoIP updater downloads with
 - name: Write the GeoIP updater's environment file

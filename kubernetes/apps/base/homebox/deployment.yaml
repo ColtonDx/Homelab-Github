@@ -1,0 +1,103 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homebox
+  labels:
+    app: homebox
+spec:
+  # One copy: SQLite on a disk only one node can attach. If its node fails, Kubernetes starts it on another node
+  # (see tolerations) and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: homebox
+  template:
+    metadata:
+      labels:
+        app: homebox
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user instead of the image's default root; the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: homebox
+          # Tag and digest (the version the Docker stack runs), so an upgrade is a reviewed change to this file
+          image: ghcr.io/sysadminsmedia/homebox:0.27.1@sha256:9d0b64776c694f018c0ca06faf52105a33ca376024f46bb58e6ab0e2b728bb61
+          ports:
+            - name: http
+              containerPort: 7745
+          env:
+            - name: HBOX_LOG_LEVEL
+              value: info
+            - name: HBOX_LOG_FORMAT
+              value: text
+            - name: HBOX_WEB_MAX_UPLOAD_SIZE
+              value: "10"
+            # Accounts come across with the data, so nobody else can register
+            - name: HBOX_OPTIONS_ALLOW_REGISTRATION
+              value: "false"
+            - name: HBOX_AUTH_API_KEY_PEPPER
+              valueFrom:
+                secretKeyRef:
+                  name: homebox
+                  key: HBOX_AUTH_API_KEY_PEPPER
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # As in the Docker stack: it writes only its data folder and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # Database upgrades run at start; allow it up to 3 minutes
+            httpGet:
+              path: /api/v1/status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /api/v1/status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /api/v1/status
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "20m"
+            limits:
+              memory: "512Mi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: homebox-data
+        - name: tmp
+          emptyDir: {}

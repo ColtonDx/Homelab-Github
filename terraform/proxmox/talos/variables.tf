@@ -42,6 +42,12 @@ variable "nodes" {
   }
 }
 
+variable "cpu_units" {
+  type        = number
+  description = "Proxmox CPU weight for each node (Proxmox default 100); higher wins CPU over other VMs when the host is busy, applied without a reboot"
+  default     = 300
+}
+
 variable "talos_iso" {
   type        = string
   description = "Proxmox volume ID of the Talos ISO, present on every node's host, e.g. local:iso/talos-amd64.iso"
@@ -60,8 +66,8 @@ variable "bridge" {
 
 variable "qemu_agent" {
   type        = bool
-  description = "Enable the QEMU guest agent; only when the install image includes the qemu-guest-agent extension"
-  default     = false
+  description = "Enable the QEMU guest agent; the install image must include the qemu-guest-agent extension (in the playbooks' default list)"
+  default     = true
 }
 
 variable "description" {

@@ -1,0 +1,74 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: withoutbg
+  labels:
+    app: withoutbg
+spec:
+  # One copy: the models need up to 3 GiB while working, and a restart on another node takes under a minute
+  replicas: 1
+  selector:
+    matchLabels:
+      app: withoutbg
+  template:
+    metadata:
+      labels:
+        app: withoutbg
+    spec:
+      # Up to 3 GiB while it removes a background, so it runs only on nodes labelled for that (talos_node.labels in the inventory)
+      nodeSelector:
+        node-size: large
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      securityContext: # The image runs as root on port 80; here it runs as nobody on 8080 instead
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: withoutbg
+          # Tag and digest, so an upgrade is a reviewed change to this file
+          image: withoutbg/app:latest@sha256:6aae7b11c45f2ad90fc03a57c98f9e9b80d7edf9e97f66d835ce989e1b52e4cf
+          command: ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+          env:
+            - name: HOME # Python and the model runtime write their caches under HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # Loading the models takes a while on first start
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe: # Restart a hung server
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "100m"
+            limits:
+              memory: "3Gi"
+              cpu: "2"
+          volumeMounts:
+            - name: tmp # Uploads in progress and caches
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

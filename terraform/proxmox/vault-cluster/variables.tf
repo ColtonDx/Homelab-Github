@@ -79,3 +79,9 @@ variable "description" {
   description = "Proxmox description"
   default     = "Vault cluster member - Deployed by Terraform"
 }
+
+variable "seal_disk_size" {
+  type        = string
+  description = "Size of each member's seal-key disk, which Proxmox backups skip"
+  default     = "1G"
+}

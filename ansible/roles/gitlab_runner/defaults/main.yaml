@@ -1,7 +1,7 @@
 ---
 # Every setting the gitlab_runner role reads; override any of them in the inventory
 # The runner should match GitLab's major and minor version
-gitlab_runner_version: "19.6.0-1"
+gitlab_runner_version: "19.6.3-1"
 # Name shown in GitLab's runner list
 gitlab_runner_name: "{{ inventory_hostname }}"
 # Jobs run at once; each gets its own container
@@ -18,3 +18,15 @@ gitlab_runner_tls_ca_file: ""
 gitlab_runner_metrics_address: ":9252"
 # Images, containers and build cache older than this are pruned daily, so job leftovers do not fill the disk
 gitlab_runner_prune_after: "72h"
+# Environment variables for every CI job, as "NAME=value" strings (e.g. the outbound proxy settings); empty adds none
+gitlab_runner_environment: []
+# More runner registrations on the same VM, each with its own token, e.g. a project runner for a project outside the group:
+# [{name: esphome-ota, vault_field: ESPHOME_OTA_RUNNER_TOKEN}], with optional privileged (default false, whatever the main runner uses).
+# Tokens come from the same Vault path as the main one; tags, protected-branch and untagged-job settings live in GitLab with each token
+gitlab_runner_extra_runners: []
+# Swap file size (e.g. "2G"), a safety net for jobs that briefly need more memory than the VM has; empty adds none
+gitlab_runner_swap_size: ""
+# Where the swap file lives
+gitlab_runner_swap_file: /swapfile
+# How readily the kernel swaps (0-100); low keeps swap for real memory pressure
+gitlab_runner_swappiness: 10

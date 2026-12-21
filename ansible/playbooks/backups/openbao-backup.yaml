@@ -1,0 +1,85 @@
+---
+# Backs up the OpenBao cluster: downloads a Raft snapshot through the API, encrypts it with age and copies it to the backup server (folder OpenBao)
+# The snapshot holds every secret, policy and auth method, already encrypted by OpenBao; restoring it also needs the seal key, which is
+# never stored with these backups (it lives on the members' backup-excluded seal disks and offline)
+# Runs on the Semaphore runner, which has no age package, so a pinned age release is used from a temp folder (tasks/age_download.yaml)
+# Environment: OPENBAO_TOKEN, a token whose policy allows read on sys/storage/raft/snapshot (or -e openbao_backup_token=...)
+# Inventory: openbao_backup_addr (default the first vault_cluster member's vault_domain and vault_port), backup_relay_dir (working folder,
+# default the system temp folder), backup_age_recipients (required), backup_push_host and backup_push_root
+- name: Back up OpenBao
+  hosts: localhost
+  connection: local
+  gather_facts: true
+
+  vars:
+    openbao_first: "{{ hostvars[groups['vault_cluster'][0]] }}"
+    openbao_address: "{{ openbao_backup_addr | default('https://' ~ openbao_first.vault_domain ~ ':' ~ (openbao_first.vault_port | default(8200))) }}"
+    openbao_token: "{{ openbao_backup_token | default(lookup('ansible.builtin.env', 'OPENBAO_TOKEN')) }}"
+    backup_stamp: "{{ ansible_facts.date_time.iso8601_basic_short }}"
+
+  tasks:
+    - name: Require the age recipients and a token
+      ansible.builtin.assert:
+        that:
+          - backup_age_recipients | default([]) | length > 0
+          - openbao_token | length > 0
+        fail_msg: Set backup_age_recipients in the inventory and OPENBAO_TOKEN in the job's environment; OpenBao backups are always encrypted.
+        quiet: true
+      no_log: true
+
+    # Removed at the end whatever happens
+    - name: Make a private working folder
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: _openbao_backup
+        path: "{{ backup_relay_dir | default(omit) }}"
+      register: openbao_tmp
+
+    - name: Download, encrypt and copy the snapshot
+      block:
+        - name: Get age
+          ansible.builtin.include_tasks: ../../tasks/age_download.yaml
+          vars:
+            age_workdir: "{{ openbao_tmp.path }}"
+
+        # Any member answers; standbys forward the request to the leader
+        - name: Download a Raft snapshot
+          ansible.builtin.uri:
+            url: "{{ openbao_address }}/v1/sys/storage/raft/snapshot"
+            headers:
+              X-Vault-Token: "{{ openbao_token }}"
+            dest: "{{ openbao_tmp.path }}/openbao.snap"
+            mode: "0600"
+            timeout: 120
+          no_log: true
+
+        # A snapshot is a gzip stream; an error page or an empty answer must never stand in for a backup
+        - name: Read the snapshot's size and first bytes
+          ansible.builtin.command:
+            argv: [od, -An, -tx1, -N2, "{{ openbao_tmp.path }}/openbao.snap"]
+          register: openbao_magic
+          changed_when: false
+
+        - name: Check it is a snapshot
+          ansible.builtin.assert:
+            that: openbao_magic.stdout | replace(' ', '') | trim == '1f8b'
+            fail_msg: The download is not a Raft snapshot; check the token's policy and the address.
+            quiet: true
+
+        - name: Encrypt the snapshot
+          ansible.builtin.command:
+            argv: "{{ [openbao_tmp.path ~ '/age/age'] + (['-r'] | product(backup_age_recipients) | flatten)
+                      + ['-o', openbao_tmp.path ~ '/openbao_' ~ backup_stamp ~ '.snap.age', openbao_tmp.path ~ '/openbao.snap'] }}"
+          changed_when: true
+
+        # The runner's own key, limited on the server to the OpenBao folder
+        - name: Copy the backup to the backup server
+          ansible.builtin.include_tasks: ../../tasks/push_backup.yaml
+          vars:
+            backup_push_folder: OpenBao
+            backup_push_files: ["{{ openbao_tmp.path }}/openbao_{{ backup_stamp }}.snap.age"]
+      always:
+        - name: Remove the working folder
+          ansible.builtin.file:
+            path: "{{ openbao_tmp.path }}"
+            state: absent

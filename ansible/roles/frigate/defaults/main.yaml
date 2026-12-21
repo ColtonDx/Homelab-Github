@@ -48,6 +48,13 @@ frigate_objects: [person, car, dog, cat]
 frigate_record_days: 7
 frigate_event_days: 7
 
+# Birdseye, the combined view of all cameras; off saves the CPU it takes to compose
+frigate_birdseye: false
+# Opus audio for the browser's live view, transcoded from each camera's audio; off saves CPU and recordings keep their audio
+frigate_live_audio: false
+# Copy the cameras' audio into recordings instead of re-encoding it to AAC; needs cameras that send AAC (Reolink does), false re-encodes
+frigate_record_audio_copy: true
+
 # Shared memory for decoded frames; 512 MB covers several cameras detecting on sub streams, raise it for detection on 4K streams
 frigate_shm_size: 512mb
 # In-memory cache for recording segments before they move to frigate_media_dir
@@ -63,3 +70,9 @@ frigate_internal_port: 5000
 
 # Time zone for timestamps and recording folders
 frigate_timezone: Etc/UTC
+
+# An Intel GPU passed through to the VM, for object detection (OpenVINO) and video decoding (VAAPI); false uses the CPU for both
+# When true, the standard Debian kernel replaces the cloud kernel (which has no GPU drivers) and takes over at the next reboot;
+# Frigate keeps using the CPU until the GPU's device (frigate_gpu_device) appears, and the next run after that switches to it
+frigate_gpu: false
+frigate_gpu_device: /dev/dri/renderD128

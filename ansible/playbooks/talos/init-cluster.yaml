@@ -1,9 +1,10 @@
 ---
 # Configures the Talos cluster made of the talos_cluster group's hosts: nodes in maintenance mode get their config, a new cluster is bootstrapped once, and running nodes are updated one at a time
 # Normally run by terraform/build-project.yaml after the talos project applies, and it runs bootstrap-secrets.yaml at the end; it can also be run on its own
-# Settings: vars/cluster.yaml's committed name, versions and extensions, overridden by the group's talos dict (vip, gateway, prefix, node_cidr, and optionally install_image); each host's ansible_host is its address
+# Settings: vars/cluster.yaml's committed name, versions and extensions, overridden by the group's talos dict (vip, gateway, prefix, node_cidr, and optionally install_image);
+# optional nameservers (default the gateway) and cert_sans (extra DNS names for the node and API certificates); each host's ansible_host is its address
 # The patches use the pre-1.14 format, so vars/cluster.yaml keeps config_version at v1.13 while nodes run 1.14; see the check below
-# Environment and Vault: as tasks/talos_access.yaml; talos_generate_secrets=true for a brand-new cluster; talos_bootstrap_secrets=false skips the last step
+# Environment and Vault: as tasks/talos_access.yaml; talos_generate_secrets=true for a brand-new cluster; talos_bootstrap=true to finish one stopped before bootstrap; talos_bootstrap_secrets=false skips the last step
 - name: Configure the Talos cluster
   hosts: localhost
   connection: local
@@ -13,9 +14,12 @@
     # The work folder holds the secrets bundle, so it is removed however the run ends
     - name: Configure the nodes
       block:
-        # Loads the bundle, resolves the install image and writes a talosconfig
+        # Loads the bundle, resolves the install image and writes a talosconfig; it only writes the run's own work folder, so it runs in check mode too
         - name: Prepare access to the cluster
-          ansible.builtin.include_tasks: tasks/talos_access.yaml
+          ansible.builtin.include_tasks:
+            file: tasks/talos_access.yaml
+            apply:
+              check_mode: false
           vars:
             talos_access_image: true
 
@@ -35,6 +39,7 @@
             dest: "{{ talos_work }}/{{ item }}.yaml"
             mode: "0600"
           loop: [all, controlplane]
+          check_mode: false
 
         # One patch per node for its hostname, address and install disk
         - name: Render each node's patch
@@ -46,6 +51,7 @@
           loop_control:
             loop_var: talos_node
             label: "{{ talos_node.name }}"
+          check_mode: false
 
         # Every certificate and token comes from the bundle, so the same bundle always gives the same cluster
         - name: Generate each node's machine config
@@ -79,6 +85,7 @@
           loop_control:
             label: "{{ item.name }}"
           changed_when: false
+          check_mode: false
 
         # Read back to strip the document below
         - name: Read the generated configs
@@ -100,6 +107,7 @@
           loop_control:
             label: "{{ item.item.name }}"
           no_log: true
+          check_mode: false
 
         # Catches a bad patch before any node sees it
         - name: Validate the configs
@@ -109,6 +117,7 @@
           loop_control:
             label: "{{ item.name }}"
           changed_when: false
+          check_mode: false
 
         # A node answering without credentials is in maintenance mode, waiting for its first config
         - name: Check which nodes are in maintenance mode
@@ -120,6 +129,7 @@
           register: talos_maintenance
           failed_when: false
           changed_when: false
+          check_mode: false
 
         # A node answering with the cluster's credentials is already configured
         - name: Check which nodes are already configured
@@ -131,6 +141,7 @@
           register: talos_configured
           failed_when: false
           changed_when: false
+          check_mode: false
 
         # Sorted into the two groups the steps below handle
         - name: Group the nodes by state
@@ -165,8 +176,9 @@
             label: "{{ item.name }}"
 
         # Only a cluster with no configured node at all is new; a replaced node joins the existing etcd instead
+        # talos_bootstrap=true forces this for a new cluster whose earlier run stopped after its nodes were configured
         - name: Bootstrap a new cluster
-          when: talos_running_nodes | length == 0
+          when: not ansible_check_mode and (talos_running_nodes | length == 0 or talos_bootstrap | default(false) | bool)
           block:
             # The install and reboot take a few minutes before the node answers with credentials
             - name: Wait for the first controlplane node
@@ -179,15 +191,20 @@
               changed_when: false
 
             # Starts etcd on exactly one node; running it again on a bootstrapped cluster would split etcd, which is why it is gated above
+            # The node answers before etcd is ready to bootstrap ("not available yet"), so that answer is retried
             - name: Bootstrap etcd
               ansible.builtin.command:
                 argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_first_address }}", --endpoints, "{{ talos_first_address }}", bootstrap]
+              register: talos_bootstrap_result
+              retries: 30
+              delay: 10
+              until: talos_bootstrap_result.rc == 0 or 'not available yet' not in talos_bootstrap_result.stderr
 
         # New nodes are only done once the whole cluster reports healthy
         - name: Wait for the cluster to be healthy
           ansible.builtin.command:
             argv: "{{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health', '--wait-timeout', '20m'] + talos_health_args }}"
-          when: talos_new_nodes | length > 0
+          when: talos_new_nodes | length > 0 or talos_bootstrap_result | default({}) is changed
           changed_when: false
 
         # Running nodes change one at a time, each waiting for the cluster, so an update never takes out more than one node
@@ -202,7 +219,7 @@
         - name: Report the cluster
           ansible.builtin.debug:
             msg: >-
-              Cluster {{ talos_cfg.name }} is healthy on {{ talos_install_image }}.
+              {{ 'Check mode: nothing was applied. ' if ansible_check_mode else '' }}Cluster {{ talos_cfg.name }} on {{ talos_install_image }}.
               New nodes: {{ talos_new_nodes | map(attribute='name') | join(', ') or 'none' }};
               running nodes checked for updates: {{ talos_running_nodes | map(attribute='name') | join(', ') or 'none' }}.
 
@@ -213,6 +230,7 @@
             path: "{{ talos_work }}"
             state: absent
           when: talos_work is defined
+          check_mode: false
 
 # Sets up Vault access for External Secrets, the cluster-bootstrap Secret and Flux
 - name: Bootstrap the cluster's secrets and Flux

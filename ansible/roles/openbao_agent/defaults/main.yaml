@@ -1,0 +1,22 @@
+---
+# OpenBao release the agent comes from, with the sha256 of its amd64 .deb (the same pin as app-openbao-cluster.yaml)
+openbao_agent_version: "2.7.3"
+openbao_agent_deb_sha256: 0800c71469c1d7a5d5c9fb37ce0e441cad97d9fe122dab70391c8371e290b935
+
+# The OpenBao address the agents log in to (required), e.g. https://bao.example.com:8200
+openbao_agent_address: ""
+
+# AppRole auth mount the tiers' roles live on
+openbao_agent_approle_mount: runners
+
+# Tier name to local port: each tier gets its own agent, listening on 127.0.0.1 at that port (required, e.g. {infra: 8210})
+openbao_agent_tiers: {}
+
+# Local account the agents run as; it can read the role and secret IDs, nothing else on the host
+openbao_agent_user: openbao-agent
+
+# Where each tier's role ID, secret ID and agent config live (one folder per tier)
+openbao_agent_config_dir: /etc/openbao-agent
+
+# How often each tier swaps its secret ID for a new one (systemd OnCalendar); keep well under the role's secret ID lifetime
+openbao_agent_rotate_on_calendar: weekly

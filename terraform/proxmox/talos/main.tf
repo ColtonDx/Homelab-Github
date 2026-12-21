@@ -75,6 +75,8 @@ resource "proxmox_vm_qemu" "talos_node" {
     sockets = 1
     # A fixed CPU model every node supports, so the VM can live-migrate between hosts with different CPUs ("host" cannot)
     type = "x86-64-v3"
+    # CPU weight against other VMs on a busy host, so health checks keep their time and Kubernetes does not restart healthy containers
+    units = var.cpu_units
   }
 
   serial {

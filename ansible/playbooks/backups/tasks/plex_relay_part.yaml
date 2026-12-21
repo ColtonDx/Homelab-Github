@@ -1,0 +1,36 @@
+---
+# Task file for plex-backup.yaml: relays one part of the encrypted archive, so the runner never holds more than one part at a time
+# Expects: part (a path on the Plex host) and relay_dir (the runner's relay folder)
+
+# The runner pulls the part over the same SSH connection Ansible uses
+- name: Pull the part to the runner
+  ansible.posix.synchronize:
+    mode: pull
+    src: "{{ part }}"
+    dest: "{{ relay_dir }}/"
+    archive: false
+    times: true
+
+# Runs on the runner as the runner's own user, with its own write-only key for the backup server's Plex folder
+- name: Push the part to the backup server
+  ansible.builtin.include_tasks:
+    file: ../../../tasks/push_backup.yaml
+    apply:
+      delegate_to: localhost
+      become: false
+  vars:
+    backup_push_folder: Plex
+    backup_push_files: ["{{ relay_dir }}/{{ part | basename }}"]
+    backup_push_key: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/backup_push_plex_ed25519"
+
+- name: Remove the part from the runner
+  ansible.builtin.file:
+    path: "{{ relay_dir }}/{{ part | basename }}"
+    state: absent
+  delegate_to: localhost
+  become: false
+
+- name: Remove the part from the Plex host
+  ansible.builtin.file:
+    path: "{{ part }}"
+    state: absent

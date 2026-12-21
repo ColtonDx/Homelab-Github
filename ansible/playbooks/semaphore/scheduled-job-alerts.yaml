@@ -55,6 +55,8 @@
         url: "{{ sj_url }}/api/projects"
         headers: { Authorization: "Bearer {{ sj_token }}" }
       register: sj_projects
+      # Read-only, so check mode runs it too and can show what would be posted
+      check_mode: false
 
     # Each project's newest runs of every template, newest first (Semaphore returns up to 200)
     - name: Read each project's recent runs
@@ -67,6 +69,8 @@
       loop_control:
         label: "{{ item.name }}"
       register: sj_runs
+      # Read-only, so check mode runs it too and can show what would be posted
+      check_mode: false
 
     # One list across projects; times are UTC ISO strings, compared as text on their first 19 characters (whole seconds)
     - name: Gather the runs
@@ -122,6 +126,33 @@
       when:
         - sj_key in sj_active_keys
         - ((sj_took | default({}))[sj_key] | default([]) | length) < 10
+
+    # A rarely run template (e.g. a monthly backup) has no successful run among the recent ones, so its own history is read instead
+    - name: Read the history of busy templates with no recent successful run
+      # The request carries a credential, so its arguments stay out of the log
+      no_log: true
+      ansible.builtin.uri:
+        url: "{{ sj_url }}/api/project/{{ item.project_id }}/templates/{{ item.template_id }}/tasks"
+        headers: { Authorization: "Bearer {{ sj_token }}" }
+      loop: "{{ sj_active }}"
+      loop_control:
+        label: "{{ item.tpl_alias }} #{{ item.id }}"
+      when: ((sj_took | default({}))[item.project_id ~ '/' ~ item.template_id] | default([]) | length) == 0
+      register: sj_history
+      # Read-only, so check mode runs it too and can show what would be posted
+      check_mode: false
+
+    # Up to ten successful run times per template from that history, as for the busy ones above
+    - name: Work out how long the rarely run templates usually take
+      ansible.builtin.set_fact:
+        sj_took: "{{ sj_took | default({}) | combine({sj_key: (sj_took | default({}))[sj_key] | default([]) + [sj_seconds | int]}) }}"
+      loop: "{{ sj_history.results | selectattr('json', 'defined') | map(attribute='json') | flatten | selectattr('status', 'equalto', 'success') | selectattr('start', 'defined') | selectattr('end', 'defined') | list }}"
+      loop_control:
+        label: "#{{ item.id }}"
+      vars:
+        sj_key: "{{ item.project_id }}/{{ item.template_id }}"
+        sj_seconds: "{{ ((item.end[:19] | to_datetime(sj_fmt)) - (item.start[:19] | to_datetime(sj_fmt))).total_seconds() }}"
+      when: ((sj_took | default({}))[sj_key] | default([]) | length) < 10
 
     # Each overdue run alerts once: in the run whose range contains the moment it passed its limit (the median times the factor, at least the floor)
     - name: Find runs taking far longer than usual

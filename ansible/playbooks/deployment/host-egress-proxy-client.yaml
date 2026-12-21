@@ -1,0 +1,11 @@
+---
+# Points hosts at the outbound proxy: apt, login shells, Docker and the services each host lists; safe to re-run
+# Inventory: hosts in egress_proxy_clients (or target_hosts), egress_proxy_client_url, and egress_proxy_client_services per host;
+# egress_proxy_client_enabled false removes the settings again. Every setting is in ansible/roles/egress_proxy_client/defaults/main.yaml
+- name: Point hosts at the outbound proxy
+  hosts: "{{ target_hosts | default('egress_proxy_clients') }}"
+  become: true
+  gather_facts: false
+
+  roles:
+    - role: ../../roles/egress_proxy_client  # noqa: role-name[path]

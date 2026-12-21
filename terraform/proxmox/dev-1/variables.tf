@@ -110,3 +110,9 @@ variable "adopt_existing_vm" {
   description = "Import the VM that already has vm_id on target_node instead of creating it; set false when building it from scratch"
   default     = true
 }
+
+variable "automatic_reboot" {
+  type        = bool
+  description = "Reboot the VM when a change needs it; set per run by build-project.yaml's tf_reboot=true"
+  default     = false
+}

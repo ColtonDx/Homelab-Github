@@ -1,0 +1,179 @@
+---
+# Upgrades the running Talos cluster to vars/cluster.yaml's versions: talos_upgrade=talos (default) moves each node's Talos to talos_version,
+# one node at a time; talos_upgrade=kubernetes moves Kubernetes to kubernetes_version (run it after Talos). Check mode reports what would change
+# Each node is drained first and only the next one starts once the cluster, etcd and Longhorn's volumes are healthy again
+# While nodes restart, the inventory's Kubernetes-group Uptime Kuma monitors sit in a maintenance window (Kuma login as uptime-kuma/tasks/connect_kuma.yaml)
+# Environment and Vault: as tasks/talos_access.yaml. The machine configs' install image catches up at the next init-cluster.yaml run (no reboot)
+- name: Upgrade the Talos cluster
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    talos_upgrade: talos
+    # The Uptime Kuma monitors silenced while nodes restart: the inventory's monitors in the Kubernetes group
+    talos_kuma_window_monitors: "{{ kuma_manual_monitors | default([]) | selectattr('group', 'defined') | selectattr('group', 'equalto', 'Kubernetes') | map(attribute='name') | list }}"
+    talos_kuma_window_title: "Talos upgrade ({{ talos_upgrade }})"
+
+  tasks:
+    # The work folder holds the secrets bundle and an admin kubeconfig, so it is removed however the run ends
+    - name: Upgrade the cluster
+      block:
+        - name: Check what to upgrade
+          ansible.builtin.assert:
+            that:
+              - talos_upgrade in ['talos', 'kubernetes']
+            fail_msg: "talos_upgrade must be talos or kubernetes, not {{ talos_upgrade }}."
+
+        # Loads the bundle, resolves the install image for talos_version and writes a talosconfig; it only writes the run's own
+        # work folder, so it runs in check mode too, letting a dry run read the nodes
+        - name: Prepare access to the cluster
+          ansible.builtin.include_tasks:
+            file: tasks/talos_access.yaml
+            apply:
+              check_mode: false
+          vars:
+            talos_access_image: true
+
+        # Health checks name every node, so they know what a complete cluster looks like
+        - name: Build the health check arguments
+          ansible.builtin.set_fact:
+            talos_health_args: >-
+              {{ ['--control-plane-nodes', talos_controlplane_nodes | map(attribute='address') | join(',')]
+                 + (['--worker-nodes', talos_worker_nodes | map(attribute='address') | join(',')] if talos_worker_nodes | length > 0 else []) }}
+
+        # For the Longhorn checks, made fresh from the bundle rather than stored anywhere
+        - name: Fetch a kubeconfig
+          ansible.builtin.command:
+            argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_first_address }}", kubeconfig, "{{ talos_work }}/kubeconfig", --force]
+          changed_when: false
+          check_mode: false
+
+        # Never start on a cluster that is already missing a node or etcd member
+        - name: Require a healthy cluster before starting
+          ansible.builtin.command:
+            argv: "{{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health', '--wait-timeout', '5m'] + talos_health_args }}"
+          changed_when: false
+          check_mode: false
+
+        - name: Upgrade Talos on each node
+          when: talos_upgrade == 'talos'
+          block:
+            # Each node reports its own running version
+            - name: Read each node's Talos version
+              ansible.builtin.command:
+                argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ item.address }}", version]
+              loop: "{{ talos_nodes }}"
+              loop_control:
+                label: "{{ item.name }}"
+              register: talos_versions
+              changed_when: false
+              check_mode: false
+
+            # Start empty, then add each node whose version (the last Tag line; the first is talosctl's own) is not the target
+            - name: Reset the list of nodes to upgrade
+              ansible.builtin.set_fact:
+                talos_outdated: []
+
+            - name: Find the nodes behind the target version
+              ansible.builtin.set_fact:
+                talos_outdated: "{{ talos_outdated + [item.item] }}"
+              loop: "{{ talos_versions.results }}"
+              loop_control:
+                label: "{{ item.item.name }}"
+              when: (item.stdout | regex_findall('Tag:\\s+(\\S+)') | last | default('')) != talos_cfg.talos_version
+
+            - name: Report the plan
+              ansible.builtin.debug:
+                msg: >-
+                  {{ 'Would upgrade' if ansible_check_mode else 'Upgrading' }}
+                  {{ talos_outdated | map(attribute='name') | join(', ') or 'no nodes' }} to {{ talos_install_image }};
+                  already on {{ talos_cfg.talos_version }}: {{ talos_nodes | map(attribute='name') | reject('in', talos_outdated | map(attribute='name') | list) | join(', ') or 'none' }}.
+
+            # Silences the cluster's app monitors while nodes restart, so a planned upgrade raises no alerts; closed again at the end
+            - name: Open a maintenance window for the cluster's apps
+              ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+              vars:
+                kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+                kuma_maintenance_monitors: "{{ talos_kuma_window_monitors }}"
+                kuma_maintenance_minutes: "{{ 30 * (talos_outdated | length) + 15 }}"
+                kuma_maintenance_description: "Talos upgrade of {{ talos_outdated | map(attribute='name') | join(', ') }}"
+              when: not ansible_check_mode and talos_outdated | length > 0 and talos_kuma_window_monitors | length > 0
+
+            # In inventory order, each finished and healthy before the next
+            - name: Upgrade the nodes one at a time
+              ansible.builtin.include_tasks: tasks/upgrade_node.yaml
+              loop: "{{ talos_outdated }}"
+              loop_control:
+                loop_var: talos_upgrade_node
+                label: "{{ talos_upgrade_node.name }}"
+              when: not ansible_check_mode
+
+        - name: Upgrade Kubernetes
+          when: talos_upgrade == 'kubernetes'
+          block:
+            # Lists each component's version change without touching anything
+            - name: Show what the Kubernetes upgrade would change
+              ansible.builtin.command:
+                argv:
+                  - talosctl
+                  - --talosconfig
+                  - "{{ talos_work }}/talosconfig"
+                  - --nodes
+                  - "{{ talos_first_address }}"
+                  - upgrade-k8s
+                  - --to
+                  - "{{ talos_cfg.kubernetes_version | regex_replace('^v', '') }}"
+                  - --dry-run
+              register: talos_k8s_dry_run
+              changed_when: false
+              check_mode: false
+
+            - name: Report the plan
+              ansible.builtin.debug:
+                var: talos_k8s_dry_run.stdout_lines
+
+            - name: Open a maintenance window for the cluster's apps
+              ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+              vars:
+                kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+                kuma_maintenance_monitors: "{{ talos_kuma_window_monitors }}"
+                kuma_maintenance_minutes: 45
+                kuma_maintenance_description: "Kubernetes upgrade to {{ talos_cfg.kubernetes_version }}"
+              when: not ansible_check_mode and talos_kuma_window_monitors | length > 0
+
+            # Rolls each control plane component and every kubelet in turn; components already on the version are left alone
+            - name: Upgrade Kubernetes
+              ansible.builtin.command:
+                argv:
+                  - talosctl
+                  - --talosconfig
+                  - "{{ talos_work }}/talosconfig"
+                  - --nodes
+                  - "{{ talos_first_address }}"
+                  - upgrade-k8s
+                  - --to
+                  - "{{ talos_cfg.kubernetes_version | regex_replace('^v', '') }}"
+              changed_when: true
+
+            - name: Wait for the cluster to be healthy
+              ansible.builtin.command:
+                argv: "{{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health', '--wait-timeout', '15m'] + talos_health_args }}"
+              changed_when: false
+              when: not ansible_check_mode
+
+      always:
+        # Ends the window as soon as the run is over, however it ended; a window left open ends by itself anyway
+        - name: Close the maintenance window
+          ansible.builtin.include_tasks: ../uptime-kuma/tasks/set_maintenance_window.yaml
+          vars:
+            kuma_maintenance_title: "{{ talos_kuma_window_title }}"
+            kuma_maintenance_state: absent
+          when: not ansible_check_mode and talos_kuma_window_monitors | length > 0
+
+        # The secrets bundle, talosconfig and kubeconfig never outlive the run
+        - name: Remove the work folder
+          ansible.builtin.file:
+            path: "{{ talos_work }}"
+            state: absent
+          when: talos_work is defined
+          check_mode: false

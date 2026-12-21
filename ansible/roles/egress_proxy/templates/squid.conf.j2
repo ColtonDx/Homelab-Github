@@ -1,0 +1,45 @@
+# {{ ansible_managed }}
+# Outbound proxy: each client host may reach only the names its policies list (mode: {{ egress_proxy_mode }})
+
+http_port {{ egress_proxy_port }}
+
+# A pass-through proxy: nothing is cached and HTTPS is tunnelled, never decrypted
+cache deny all
+cache_mem 0 MB
+via off
+forwarded_for delete
+
+acl connect_ports port {{ egress_proxy_connect_ports | join(' ') }}
+acl http_ports port {{ (egress_proxy_http_ports + egress_proxy_connect_ports) | unique | join(' ') }}
+acl CONNECT method CONNECT
+
+# Ports outside the lists are refused for everyone, in either mode
+http_access deny !http_ports
+http_access deny CONNECT !connect_ports
+http_access deny manager
+
+# Per client: its source address, and the names it may reach; -n means an address typed in place of a name never matches,
+# so a client cannot skip its list by connecting to an IP. The note tags allowed requests for the log
+
+{% for host in egress_proxy_client_hosts %}
+{%   set names = (hostvars[host].egress_proxy_allow | default([])) | map('extract', egress_proxy_policies) | flatten
+                 + hostvars[host].egress_proxy_allow_domains | default([]) %}
+# {{ host }}: {{ hostvars[host].egress_proxy_allow | default([]) | join(', ') or 'no policies' }}{{ ' plus its own names' if hostvars[host].egress_proxy_allow_domains | default([]) | length > 0 else '' }}
+acl client_{{ loop.index }} src {{ hostvars[host].ansible_host }}
+{%   if names | length > 0 %}
+acl allowed_{{ loop.index }} dstdomain -n {{ names | unique | join(' ') }}
+note policy {{ host }} client_{{ loop.index }} allowed_{{ loop.index }}
+{%     if egress_proxy_mode == 'enforce' %}
+http_access allow client_{{ loop.index }} allowed_{{ loop.index }}
+{%     endif %}
+{%   endif %}
+{%   if egress_proxy_mode != 'enforce' %}
+http_access allow client_{{ loop.index }}
+{%   endif %}
+
+{% endfor %}
+http_access deny all
+
+# One line per request to the journal, so the monitoring client ships it; policy=- marks a request outside the client's list
+logformat egress %>a %Ss/%>Hs %rm %ru %<a policy=%{policy}note
+access_log syslog:daemon.info egress
