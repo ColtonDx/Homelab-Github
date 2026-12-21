@@ -1,0 +1,15 @@
+---
+# A full base backup every night at 02:15 UTC, after 2FAuth's (cron with seconds first), plus one as soon as this is created, to prove the bucket works
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: netbox-db-nightly
+spec:
+  schedule: "0 15 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: netbox-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

@@ -1,0 +1,13 @@
+---
+# NetBox's own files: uploaded images and attachments, and custom scripts and reports. Small, on Longhorn's default three copies,
+# so it follows the web app to whichever node it moves to
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-files
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

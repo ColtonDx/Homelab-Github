@@ -1,0 +1,227 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbox
+  labels:
+    app: netbox
+spec:
+  # One copy of the pod, which holds both containers: the web app and the worker that runs background jobs (scripts, reports,
+  # housekeeping). Like two services in one compose file sharing a volume; they share the files disk, which only one node can hold
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk and run the database upgrade
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netbox
+  template:
+    metadata:
+      labels:
+        app: netbox
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      # Prefer talos-2, which has the most memory to spare; any node will do if it is down
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["talos-2"]
+      securityContext: # The image's own unprivileged user (group root, as the image expects); the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 0
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: netbox
+          # Tag and digest, so an upgrade is a reviewed change to this file. Same NetBox release as the Docker stack it replaces
+          image: docker.io/netboxcommunity/netbox:v4.7.5-5.1.2@sha256:a521748a89c8966565bbf7832fd01caef2a122f46a21ccf7a7b7682dd3428839
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Users come across with the database, so the image must not create its own admin
+            - name: SKIP_SUPERUSER
+              value: "true"
+            # Two web workers instead of four: each holds its own copy of NetBox in memory
+            - name: GRANIAN_WORKERS
+              value: "2"
+            # Wait up to 5 minutes for the database at start (it may still be electing a primary)
+            - name: MAX_DB_WAIT_TIME
+              value: "300"
+            - name: ALLOWED_HOSTS # Its own address, plus localhost for the health checks below
+              value: netbox.${CLUSTER_SUBDOMAIN}.${DOMAIN} localhost
+            - name: CSRF_TRUSTED_ORIGINS # Forms are posted through Traefik over HTTPS
+              value: https://netbox.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: netbox
+                  key: SECRET_KEY
+            - name: API_TOKEN_PEPPER_1
+              valueFrom:
+                secretKeyRef:
+                  name: netbox
+                  key: API_TOKEN_PEPPER_1
+            # The database: CloudNativePG's read-write service always points at the current primary
+            - name: DB_HOST
+              value: netbox-db-rw
+            - name: DB_NAME
+              value: netbox
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: netbox-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: netbox-db-app
+                  key: password
+            # Valkey: background jobs in database 0, cache in database 1
+            - name: REDIS_HOST
+              value: valkey
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: valkey
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # Only the files disk and /tmp are writable
+            capabilities:
+              drop: ["ALL"]
+          # The image's own health check; localhost because NetBox only answers to hosts it knows
+          startupProbe: # The first start upgrades the database and builds the search index; allow it up to 15 minutes
+            httpGet:
+              path: /login/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 90
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /login/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /login/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "100m"
+            limits:
+              memory: "1536Mi"
+          volumeMounts:
+            - name: files
+              mountPath: /opt/netbox/netbox/media
+              subPath: media
+            - name: files
+              mountPath: /opt/netbox/netbox/scripts
+              subPath: scripts
+            - name: files
+              mountPath: /opt/netbox/netbox/reports
+              subPath: reports
+            - name: tmp
+              mountPath: /tmp
+        - name: worker
+          # Same image, running NetBox's job worker instead of the web server
+          image: docker.io/netboxcommunity/netbox:v4.7.5-5.1.2@sha256:a521748a89c8966565bbf7832fd01caef2a122f46a21ccf7a7b7682dd3428839
+          command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "rqworker"]
+          env:
+            - name: ALLOWED_HOSTS # Its own address, plus localhost for the health checks below
+              value: netbox.${CLUSTER_SUBDOMAIN}.${DOMAIN} localhost
+            - name: CSRF_TRUSTED_ORIGINS # Forms are posted through Traefik over HTTPS
+              value: https://netbox.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: netbox
+                  key: SECRET_KEY
+            - name: API_TOKEN_PEPPER_1
+              valueFrom:
+                secretKeyRef:
+                  name: netbox
+                  key: API_TOKEN_PEPPER_1
+            # The database: CloudNativePG's read-write service always points at the current primary
+            - name: DB_HOST
+              value: netbox-db-rw
+            - name: DB_NAME
+              value: netbox
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: netbox-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: netbox-db-app
+                  key: password
+            # Valkey: background jobs in database 0, cache in database 1
+            - name: REDIS_HOST
+              value: valkey
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: valkey
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "20m"
+            limits:
+              memory: "1Gi"
+          volumeMounts:
+            - name: files
+              mountPath: /opt/netbox/netbox/media
+              subPath: media
+            - name: files
+              mountPath: /opt/netbox/netbox/scripts
+              subPath: scripts
+            - name: files
+              mountPath: /opt/netbox/netbox/reports
+              subPath: reports
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: netbox-files
+        - name: tmp
+          emptyDir: {}

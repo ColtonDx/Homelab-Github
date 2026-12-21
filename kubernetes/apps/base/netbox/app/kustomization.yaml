@@ -1,0 +1,11 @@
+---
+# The NetBox app: its secrets, Valkey, the web app with its background worker, its files and its address
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - secrets.yaml
+  - valkey.yaml
+  - pvc.yaml
+  - web.yaml
+  - service.yaml
+  - ingress.yaml
