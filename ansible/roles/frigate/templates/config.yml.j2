@@ -96,6 +96,10 @@ cameras:
 {% for camera in frigate_cameras %}
   {{ camera.name }}:
     ffmpeg:
+{% if camera.decode | default('gpu') == 'cpu' %}
+      # Decoded on the CPU: this camera's stream breaks the GPU decoder
+      hwaccel_args: []
+{% endif %}
 {% if frigate_record_audio_copy | bool %}
       # Records the camera's AAC audio as-is instead of re-encoding it, which saves CPU on every recording camera
       output_args:
