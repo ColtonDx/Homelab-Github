@@ -8,6 +8,7 @@ resources:
   - ../base/changedetection
   - ../base/cryptpad
   - ../base/homebox
+  - ../base/housebinder
   - ../base/karakeep
   - ../base/powderroom
   - ../base/tools

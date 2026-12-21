@@ -1,0 +1,24 @@
+---
+# The app's SQLite database and uploaded files. Longhorn's default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: housebinder-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
+---
+# The app's own scheduled backups, kept apart from the data volume as in the Docker stack
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: housebinder-backups
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
