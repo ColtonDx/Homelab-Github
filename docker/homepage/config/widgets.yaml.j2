@@ -1,7 +1,7 @@
 ---
 # Rendered by ansible/playbooks/portainer/push-config.yaml from inventory values; the URLs and addresses live in the inventory, never here
 {% set docker_domain = docker_subdomain ~ '.' ~ domain %}
-{% set kube_domain = (homepage.kubernetes_subdomain | default('k3s')) ~ '.' ~ domain %}
+{% set kube_domain = (homepage.kubernetes_subdomain | default(kubernetes_subdomain | default('kube'))) ~ '.' ~ domain %}
 - datetime:
     text_size: 4xl
     format:
@@ -19,6 +19,6 @@
 
 - search:
     provider: custom
-    url: https://searxng.{{ docker_domain }}/search?q=
+    url: https://searxng.{{ kube_domain }}/search?q=
     target: _self
     showSearchSuggestions: false
