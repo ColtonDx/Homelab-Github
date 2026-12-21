@@ -1,0 +1,104 @@
+---
+# HouseBinder, built by the development group; tracks :latest and is re-pulled on every restart, like the Docker stack's GitOps re-pull
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: housebinder
+  labels:
+    app: housebinder
+spec:
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disks
+    type: Recreate
+  selector:
+    matchLabels:
+      app: housebinder
+  template:
+    metadata:
+      labels:
+        app: housebinder
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user (the image names its user without a number); the disks are made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: housebinder
+          image: ${GITLAB_REGISTRY}/development/house-binder:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: TZ
+              value: America/Chicago
+            - name: FORWARDED_ALLOW_IPS # Traefik reaches it from the pod network, so only addresses there may set the client address
+              value: "10.244.0.0/16"
+            - name: TRUST_FORWARDED_HOST # Traefik passes the original Host header through unchanged
+              value: "0"
+            - name: MAX_UPLOAD_MB # Manuals and PDFs
+              value: "200"
+            - name: BACKUP_KEEP # The app's own scheduled backups, kept on the backups disk
+              value: "14"
+            - name: BACKUP_EVERY_HOURS
+              value: "24"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only to /data, its backups and /tmp
+            capabilities:
+              drop: ["ALL"]
+          startupProbe: # Database setup at start; allow it up to 3 minutes
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backups
+              mountPath: /data/backups
+            - name: tmp # Upload spooling
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: housebinder-data
+        - name: backups
+          persistentVolumeClaim:
+            claimName: housebinder-backups
+        - name: tmp
+          emptyDir: {}

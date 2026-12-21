@@ -1,0 +1,11 @@
+---
+# HouseBinder: the household manuals and records app (team-built image), with its data and backups on Longhorn
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: housebinder
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
