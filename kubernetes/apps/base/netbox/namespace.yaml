@@ -1,0 +1,29 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netbox
+---
+# Memory for any container that does not set its own (the backup plugin's sidecar, CloudNativePG's helper containers)
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        memory: 64Mi
+        cpu: 10m
+      default:
+        memory: 256Mi
+---
+# A ceiling on the namespace's memory: three database instances, the web app, the worker, Valkey, a backup job and one web copy mid-move
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: memory
+spec:
+  hard:
+    requests.memory: 4Gi
+    limits.memory: 9Gi

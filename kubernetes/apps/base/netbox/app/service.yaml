@@ -1,0 +1,13 @@
+---
+# A stable in-cluster address for the web app, whichever node it runs on
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbox
+spec:
+  selector:
+    app: netbox
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

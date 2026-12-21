@@ -1,0 +1,119 @@
+---
+# A nightly pg_dump of the database to the bucket (dumps/netbox/), kept 30 days. It restores into any plain Postgres, with or without
+# Kubernetes: the way back if CloudNativePG or the cluster is ever gone. Reads from a replica, so the primary is not slowed
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: netbox-db-dump
+spec:
+  schedule: "45 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # Writes the dump (Postgres's compressed custom format) to the shared scratch folder
+            - name: dump
+              image: ghcr.io/cloudnative-pg/postgresql:19.0-202612140810-minimal-trixie@sha256:bd26815770c863bc4b93365fa90a978b7c82003e4795bd371250cecc5de6637b
+              command: ["pg_dump", "--format=custom", "--file=/dump/netbox.dump"]
+              env:
+                - name: PGHOST
+                  value: netbox-db-ro
+                - name: PGDATABASE
+                  value: netbox
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: netbox-db-app
+                      key: username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: netbox-db-app
+                      key: password
+              securityContext:
+                runAsUser: 26
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 20m
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+          containers:
+            # Uploads it under today's date, then deletes dumps older than 30 days
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  rclone copyto /dump/netbox.dump "garage:$BUCKET/dumps/netbox/netbox-$(date -u +%Y-%m-%d).dump" &&
+                  rclone delete --min-age 30d "garage:$BUCKET/dumps/netbox/"
+              env:
+                - name: BUCKET
+                  value: ${CNPG_BACKUP_BUCKET}
+                # rclone's remote "garage", configured entirely from these variables
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: ${S3_ENDPOINT}
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: ${S3_REGION}
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-credentials
+                      key: AWS_SECRET_ACCESS_KEY
+                # rclone wants a writable home for its cache; the root filesystem is read-only
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                runAsUser: 65534
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 20m
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: dump
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
