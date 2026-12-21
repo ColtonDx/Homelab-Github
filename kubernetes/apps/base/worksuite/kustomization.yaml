@@ -1,0 +1,11 @@
+---
+# WorkSuite: the print pricing and receipts app (team-built image), with its data on Longhorn
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: worksuite
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml

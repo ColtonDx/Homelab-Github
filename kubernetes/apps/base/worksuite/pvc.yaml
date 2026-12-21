@@ -1,0 +1,12 @@
+---
+# The app's SQLite database (WAL mode, so a block volume, never NFS) and its receipt files. Longhorn's default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: worksuite-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
