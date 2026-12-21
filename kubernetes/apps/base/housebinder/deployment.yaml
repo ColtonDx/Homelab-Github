@@ -55,6 +55,8 @@ spec:
               value: "14"
             - name: BACKUP_EVERY_HOURS
               value: "24"
+            - name: XDG_CACHE_HOME # PDF printing's font cache; the home folder is read-only
+              value: /tmp/.cache
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true # It writes only to /data, its backups and /tmp
@@ -91,7 +93,7 @@ spec:
               mountPath: /data
             - name: backups
               mountPath: /data/backups
-            - name: tmp # Upload spooling
+            - name: tmp # Uploads are spooled here in full (a restore zip included), plus the font cache
               mountPath: /tmp
       volumes:
         - name: data
@@ -101,4 +103,5 @@ spec:
           persistentVolumeClaim:
             claimName: housebinder-backups
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 2Gi # Room for a restore upload up to the app's 1 GB request limit, twice over
