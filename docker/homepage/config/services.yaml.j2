@@ -263,11 +263,11 @@
             container: worksuite
             description: Projects, Clients and HR
         - HouseBinder:
-            href: https://housebinder.{{ docker_domain }}
+            href: https://housebinder.{{ kube_domain }}
             icon: {{ icons_url }}/mdi-home-outline.svg
-            server: my-docker
-            container: housebinder
             description: Household Records
+            # Runs on Kubernetes, so the status dot checks its health endpoint
+            siteMonitor: https://housebinder.{{ kube_domain }}/healthz
         - PowderRoom:
             href: https://powderroom.{{ kube_domain }}
             icon: {{ icons_url }}/mdi-ammunition.svg
