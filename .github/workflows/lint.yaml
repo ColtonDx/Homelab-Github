@@ -58,7 +58,7 @@ jobs:
       - name: Install Ansible and collections
         run: |
           pip install ansible-core==2.22.1 hvac
-          ansible-galaxy collection install community.general:==13.5.2 community.hashi_vault:==7.1.0 ansible.posix:==2.2.2 lucasheld.uptime_kuma:==1.2.0 oxlorg.opnsense:==26.1.11 netbox.netbox:==3.24.0 community.network:==5.1.0 ansible.netcommon:==8.8.0
+          ansible-galaxy collection install community.general:==14.1.0 community.hashi_vault:==7.1.0 ansible.posix:==2.2.2 lucasheld.uptime_kuma:==1.2.0 oxlorg.opnsense:==26.1.11 netbox.netbox:==3.24.0 community.network:==5.1.0 ansible.netcommon:==8.8.0
 
       # Every file under ansible/ whose top level is a list of plays
       - name: Run syntax checks

@@ -43,7 +43,7 @@
     # netbox.netbox, with pynetbox above, for netbox/seed.yaml
     # community.network (unmaintained, last release, but the only ICX modules) and ansible.netcommon, with ansible-pylibssh above, for the network playbooks
     runner_collection_pins:
-      - community.general:==13.5.2
+      - community.general:==14.1.0
       - community.hashi_vault:==7.1.0
       - ansible.posix:==2.2.2
       - lucasheld.uptime_kuma:==1.2.0
