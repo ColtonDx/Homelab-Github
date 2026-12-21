@@ -1,0 +1,93 @@
+---
+# WorkSuite, built by the development group; tracks :latest and is re-pulled on every restart, like the Docker stack's GitOps re-pull
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worksuite
+  labels:
+    app: worksuite
+spec:
+  replicas: 1 # SQLite: one copy only
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: worksuite
+  template:
+    metadata:
+      labels:
+        app: worksuite
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext: # An unprivileged user instead of the image's default root; the disk is made writable for its group
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worksuite
+          image: ${GITLAB_REGISTRY}/development/worksuite:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/printerpricer.db
+            - name: UVICORN_WORKERS # Two is plenty on SQLite; about 90 MB each
+              value: "2"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # It writes only to /data and /tmp
+            capabilities:
+              drop: ["ALL"]
+          # No health endpoint: the login page is unauthenticated and light (a fresh instance redirects it to /setup, which counts as healthy)
+          startupProbe: # Database migrations at start; allow it up to 3 minutes
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /login
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "192Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi" # Same as the Docker stack
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp # Backup zips and spooled uploads, a restore zip included
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: worksuite-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1500Mi # A restore zip up to the app's 500 MB limit, with room to unpack it
