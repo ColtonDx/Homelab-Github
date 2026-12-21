@@ -147,10 +147,9 @@
 
     - Network:
         - Netbox:
-            href: https://netbox.{{ docker_domain }}
+            href: https://netbox.{{ kube_domain }}
             icon: {{ icons_url }}/netbox.svg
-            server: my-docker
-            container: netbox
+            siteMonitor: https://netbox.{{ kube_domain }}/login/
             description: Network Topology and Source of Truth
         - Citadel:
             href: {{ host_url('citadel') }}
