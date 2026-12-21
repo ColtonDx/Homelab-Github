@@ -46,11 +46,11 @@
             # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health endpoint
             siteMonitor: https://homebox.{{ kube_domain }}/api/v1/status
         - Karakeep:
-            href: https://karakeep.{{ docker_domain }}
+            href: https://karakeep.{{ kube_domain }}
             icon: {{ icons_url }}/karakeep.png
-            server: my-docker
-            container: karakeep
             description: Bookmarks
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health endpoint
+            siteMonitor: https://karakeep.{{ kube_domain }}/api/health
         - Kiwix:
             href: https://kiwix.{{ docker_domain }}
             icon: {{ icons_url }}/sh-kiwix.png
