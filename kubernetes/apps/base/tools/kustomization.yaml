@@ -11,4 +11,5 @@ resources:
   - excalidraw
   - it-tools
   - omnitools
+  - searxng
   - withoutbg
