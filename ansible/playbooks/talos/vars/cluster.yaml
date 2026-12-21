@@ -8,7 +8,7 @@ talos_version: "v1.14.8"
 # The machine-config patches use the pre-1.14 format, which Talos 1.14 accepts in configs generated for 1.13
 config_version: v1.13
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-kubernetes_version: "v1.37.4"
+kubernetes_version: "v1.38.0"
 # Longhorn needs iscsi-tools and util-linux-tools; qemu-guest-agent lets Proxmox see the nodes' addresses and shut them down cleanly
 extensions:
   - siderolabs/iscsi-tools
