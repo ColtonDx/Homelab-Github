@@ -1,0 +1,9 @@
+---
+# The upstream repository for the Headlamp chart
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: headlamp
+spec:
+  interval: 12h
+  url: https://kubernetes-sigs.github.io/headlamp/

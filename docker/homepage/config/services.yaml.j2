@@ -79,6 +79,11 @@
             server: my-docker
             container: ix-portainer-portainer-1
             description: Container Management Interface
+        - Headlamp:
+            href: https://headlamp.{{ kube_domain }}
+            icon: {{ icons_url }}/headlamp.png
+            description: Kubernetes Management Interface
+            siteMonitor: https://headlamp.{{ kube_domain }}
         - KASM:
             href: {{ host_url('kasm') }}
             icon: {{ icons_url }}/kasm.png
