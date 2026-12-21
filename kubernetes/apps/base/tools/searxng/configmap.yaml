@@ -1,0 +1,20 @@
+---
+# SearXNG's settings: upstream defaults plus the few this site needs. The secret key comes from the environment, never from this file
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng
+  labels:
+    app: searxng
+data:
+  settings.yml: |
+    use_default_settings: true
+    server:
+      base_url: https://searxng.${CLUSTER_SUBDOMAIN}.${DOMAIN}/
+      # Private instance on the LAN: no bot limiter, so no Valkey is needed
+      limiter: false
+      public_instance: false
+      # Result images are fetched through SearXNG, so the browser never contacts the image hosts
+      image_proxy: true
+    valkey:
+      url: false
