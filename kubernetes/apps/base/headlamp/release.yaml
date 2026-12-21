@@ -1,0 +1,76 @@
+---
+# Headlamp itself. It acts with the token each person signs in with, so its own service account gets no cluster rights.
+# Pinned chart, image and plugin, so an upgrade is a reviewed change to this file
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: headlamp
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: headlamp
+      version: 0.46.0
+      sourceRef:
+        kind: HelmRepository
+        name: headlamp
+  values:
+    image:
+      tag: v0.46.0@sha256:8a0ef97527544baa2b35825940ddf4db6e2d09c30cd5aa31fd269ff604cc8b75
+    clusterRoleBinding:
+      create: false
+    podSecurityContext:
+      fsGroup: 101
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 100
+      runAsGroup: 101
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    # The Flux plugin (Flux syncs, suspend and resume), downloaded at start and checked against its published checksum
+    initContainers:
+      - name: flux-plugin
+        image: docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+        command: ["/bin/sh", "-c"]
+        args:
+          - >-
+            wget -qO /tmp/flux.tgz https://github.com/headlamp-k8s/plugins/releases/download/flux-0.8.0/headlamp-k8s-flux-0.8.0.tar.gz &&
+            echo "48abf409e6f6e5b7898532d036e38c3d8b4329d646f2b3bf9af10f5f5a2b924f  /tmp/flux.tgz" | sha256sum -c - &&
+            tar xzf /tmp/flux.tgz -C /headlamp/plugins
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        volumeMounts:
+          - name: plugins
+            mountPath: /headlamp/plugins
+          - name: plugin-tmp
+            mountPath: /tmp
+    volumeMounts:
+      - name: plugins
+        mountPath: /headlamp/plugins
+    volumes:
+      - name: plugins
+        emptyDir: {}
+      - name: plugin-tmp
+        emptyDir: {}

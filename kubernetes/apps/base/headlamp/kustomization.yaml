@@ -1,0 +1,12 @@
+---
+# Headlamp: the web UI for the cluster (restarts, scaling, logs, shells, and Flux syncs through its Flux plugin). Changes to an app's
+# settings still go through Git: Flux puts back anything edited here within its sync interval
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: headlamp
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml
+  - admin-login.yaml
+  - ingress.yaml

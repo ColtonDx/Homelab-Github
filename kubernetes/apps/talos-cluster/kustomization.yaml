@@ -7,6 +7,7 @@ resources:
   - ../base/bookstack
   - ../base/changedetection
   - ../base/cryptpad
+  - ../base/headlamp
   - ../base/homebox
   - ../base/housebinder
   - ../base/karakeep
