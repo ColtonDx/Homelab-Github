@@ -47,10 +47,10 @@
       - community.hashi_vault:==7.1.0
       - ansible.posix:==2.2.2
       - lucasheld.uptime_kuma:==1.2.0
-      - oxlorg.opnsense:==26.1.11
+      - oxlorg.opnsense:==26.7.11
       - netbox.netbox:==3.24.0
       - community.network:==5.1.0
-      - ansible.netcommon:==8.8.0
+      - ansible.netcommon:==8.8.1
     # An explicit semaphore_url wins; otherwise Semaphore sits with the other Docker apps
     runner_semaphore_url: "{{ (semaphore_url | default('https://semaphore.' ~ docker_domain if docker_domain is defined else '', true)) | regex_replace('/+$', '') }}"
     runner_user: semaphore
