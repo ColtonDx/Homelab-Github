@@ -257,11 +257,11 @@
             # Runs on Kubernetes, so the status dot checks the link
             siteMonitor: https://withoutbg.{{ kube_domain }}
         - Worksuite:
-            href: https://worksuite.{{ docker_domain }}
+            href: https://worksuite.{{ kube_domain }}
             icon: {{ icons_url }}/mdi-briefcase-outline.svg
-            server: my-docker
-            container: worksuite
             description: Projects, Clients and HR
+            # Runs on Kubernetes, so the status dot checks the login page (it has no health endpoint)
+            siteMonitor: https://worksuite.{{ kube_domain }}/login
         - HouseBinder:
             href: https://housebinder.{{ kube_domain }}
             icon: {{ icons_url }}/mdi-home-outline.svg
