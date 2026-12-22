@@ -1,0 +1,36 @@
+---
+# Garage release, with the sha256 of its static amd64 binary (checked against the binary in the dxflrs/garage image of the same version)
+garage_version: v2.6.0
+garage_binary_sha256: c270bd65431ca32f0b0d5df23bab71e3b64a08517fdf9037968f146ed17c51c7
+
+# Local account Garage runs as; it owns only the data disk
+garage_user: garage
+
+# The VM's second SCSI disk (Terraform's scsi1), named by its stable by-id path; formatted XFS only if it has no filesystem yet
+garage_data_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+
+# Where the data disk is mounted; metadata and objects live in folders under it
+garage_root: /var/lib/garage
+
+# Copies of every object; must be the same on every member and cannot be changed safely once the cluster holds data
+garage_replication_factor: 3
+
+# Ports: S3 API for clients, RPC between members, admin API for layout commands and metrics
+garage_s3_port: 3900
+garage_rpc_port: 3901
+garage_admin_port: 3903
+
+# The address and port the other members reach this one on (required behind NAT or a VPN)
+garage_rpc_public_addr: "{{ ansible_host }}:{{ garage_rpc_port }}"
+
+# Region name S3 clients sign requests for
+garage_s3_region: garage
+
+# Other members as <node id>@<address>:<port>, so a restarted member finds the cluster without a manual connect
+garage_bootstrap_peers: []
+
+# Secrets, normally loaded from Vault by the playbook: the cluster's shared RPC secret (64 hex characters), the admin token
+# and the metrics token (empty leaves /metrics open to anyone who can reach the admin port)
+garage_rpc_secret: ""
+garage_admin_token: ""
+garage_metrics_token: ""

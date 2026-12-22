@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Garage object storage
+After=network-online.target
+Wants=network-online.target
+# Never start on the empty OS folder if the data disk failed to mount
+RequiresMountsFor={{ garage_root }}
+
+[Service]
+User={{ garage_user }}
+Group={{ garage_user }}
+Environment=RUST_LOG=garage=info
+ExecStart=/usr/local/bin/garage -c /etc/garage.toml server
+Restart=on-failure
+RestartSec=10
+# LMDB and many open objects
+LimitNOFILE=42000
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ garage_root }}
+
+[Install]
+WantedBy=multi-user.target
