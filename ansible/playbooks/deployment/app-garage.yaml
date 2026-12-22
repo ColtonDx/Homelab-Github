@@ -1,0 +1,30 @@
+---
+# Installs Garage object-storage cluster members (binary, data disk, config, service); safe to re-run
+# Vault at infra/garage (vault_garage_path renames it): RPC_SECRET, ADMIN_TOKEN and optionally METRICS_TOKEN; connection from VAULT_ADDR, VAULT_TOKEN and VAULT_KV_MOUNT
+# Inventory: hosts in garage_nodes (or target_hosts); every setting is in ansible/roles/garage/defaults/main.yaml
+# Joining a new member to the cluster (garage node connect, garage layout assign and apply) is a one-time step done by hand
+- name: Install Garage
+  hosts: "{{ target_hosts | default('garage_nodes') }}"
+  become: true
+  gather_facts: true
+
+  vars:
+    vault_secrets:
+      - path: "{{ vault_garage_path | default('infra/garage') }}"
+        field: RPC_SECRET
+        var: garage_rpc_secret
+      - path: "{{ vault_garage_path | default('infra/garage') }}"
+        field: ADMIN_TOKEN
+        var: garage_admin_token
+      - path: "{{ vault_garage_path | default('infra/garage') }}"
+        field: METRICS_TOKEN
+        var: garage_metrics_token
+        required: false
+        default: ""
+
+  pre_tasks:
+    - name: Load Vault secrets
+      ansible.builtin.include_tasks: ../../tasks/var_lookup.yaml
+
+  roles:
+    - role: ../../roles/garage  # noqa: role-name[path]
