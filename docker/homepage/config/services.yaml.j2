@@ -34,11 +34,11 @@
 
     - Documentation:
         - Bookstack:
-            href: https://bookstack.{{ docker_domain }}
+            href: https://bookstack.{{ kube_domain }}
             icon: {{ icons_url }}/bookstack.png
-            server: my-docker
-            container: bookstack
             description: Documentation
+            # Runs on Kubernetes, where Homepage can't see containers, so the status dot checks the health endpoint
+            siteMonitor: https://bookstack.{{ kube_domain }}/status
         - Homebox:
             href: https://homebox.{{ kube_domain }}
             icon: {{ icons_url }}/sh-homebox.png
