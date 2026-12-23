@@ -9,6 +9,8 @@ services:
     environment:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # SQL expressions off until a fixed Grafana release (security advisory); the toggle name is case-sensitive
+      GF_FEATURE_TOGGLES_sqlExpressions: "false"
 {% if monitoring_server_grafana_domain %}
       # HTTPS with the certificate in monitoring_server_tls_dir; whatever installs it restarts Grafana on renewal
       GF_SERVER_PROTOCOL: https
