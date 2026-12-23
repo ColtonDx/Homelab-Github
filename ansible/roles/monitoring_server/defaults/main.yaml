@@ -94,6 +94,13 @@ monitoring_server_opnsense_disabled_collectors: [arp-table, cron-table, wireguar
 # Needs the server owner's token, loaded by app-monitoring.yaml into monitoring_server_plex_token
 monitoring_server_plex_url: ""
 
+# SNMP devices to read (UPS, transfer switch); each needs name, address and module: ups_mib (RFC 1628, most UPS network cards)
+# or apc_ats (APC transfer switches). Empty runs no SNMP exporter. Needs an SNMP v2c community, loaded by app-monitoring.yaml into
+# monitoring_server_snmp_community. Scraped as job snmp, with the device's name as instance
+monitoring_server_snmp_targets: []
+# renovate: datasource=docker depName=prom/snmp-exporter
+monitoring_server_snmp_exporter_image: "prom/snmp-exporter:v0.31.0-distroless@sha256:916988b57d8585ef75ef8ddb2eb47dc685ff80812275ef1f7bb45f7f26896297"
+
 # Firewall logs: syslog lines from OPNsense's filterlog are parsed into action, direction and interface labels.
 # With GeoIP on, outbound lines on these WAN interfaces (the firewall's own names, e.g. igb0) to public addresses also get a geoip_country_code label
 monitoring_server_filterlog_wan_interfaces: []
