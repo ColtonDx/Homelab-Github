@@ -1,0 +1,81 @@
+# SNMP exporter configuration, written by hand rather than with the generator: only the power, load and battery values the lab needs
+# auths.lab is the v2c community; each module lists the subtrees it walks and the values it reports
+auths:
+  lab:
+    version: 2
+    community: {{ monitoring_server_snmp_community | to_json }}
+
+modules:
+  # RFC 1628 UPS-MIB, which most UPS network cards serve (Eaton, APC, CyberPower)
+  ups_mib:
+    walk:
+      - 1.3.6.1.2.1.33.1.2
+      - 1.3.6.1.2.1.33.1.3.3
+      - 1.3.6.1.2.1.33.1.4
+    metrics:
+      # 1 unknown, 2 normal, 3 low, 4 depleted
+      - name: upsBatteryStatus
+        oid: 1.3.6.1.2.1.33.1.2.1
+        type: gauge
+      - name: upsEstimatedMinutesRemaining
+        oid: 1.3.6.1.2.1.33.1.2.3
+        type: gauge
+      - name: upsEstimatedChargeRemaining
+        oid: 1.3.6.1.2.1.33.1.2.4
+        type: gauge
+      - name: upsInputVoltage
+        oid: 1.3.6.1.2.1.33.1.3.3.1.3
+        type: gauge
+        indexes:
+          - labelname: line
+            type: gauge
+      # 3 normal, 4 bypass, 5 battery
+      - name: upsOutputSource
+        oid: 1.3.6.1.2.1.33.1.4.1
+        type: gauge
+      # Real power delivered to the load, in watts, per output line
+      - name: upsOutputPower
+        oid: 1.3.6.1.2.1.33.1.4.4.1.4
+        type: gauge
+        indexes:
+          - labelname: line
+            type: gauge
+      - name: upsOutputPercentLoad
+        oid: 1.3.6.1.2.1.33.1.4.4.1.5
+        type: gauge
+        indexes:
+          - labelname: line
+            type: gauge
+
+  # APC PowerNet-MIB, automatic transfer switch branch
+  apc_ats:
+    walk:
+      - 1.3.6.1.4.1.318.1.1.8.5.1
+      - 1.3.6.1.4.1.318.1.1.8.5.3.3
+      - 1.3.6.1.4.1.318.1.1.8.5.4.3
+    metrics:
+      # 1 source A, 2 source B
+      - name: atsStatusSelectedSource
+        oid: 1.3.6.1.4.1.318.1.1.8.5.1.2
+        type: gauge
+      # 1 redundancy lost, 2 fully redundant
+      - name: atsStatusRedundancyState
+        oid: 1.3.6.1.4.1.318.1.1.8.5.1.3
+        type: gauge
+      - name: atsInputVoltage
+        oid: 1.3.6.1.4.1.318.1.1.8.5.3.3.1.3
+        type: gauge
+        indexes:
+          - labelname: input
+            type: gauge
+          - labelname: phase
+            type: gauge
+      # Output current in tenths of an amp
+      - name: atsOutputCurrent
+        oid: 1.3.6.1.4.1.318.1.1.8.5.4.3.1.4
+        type: gauge
+        indexes:
+          - labelname: output
+            type: gauge
+          - labelname: phase
+            type: gauge

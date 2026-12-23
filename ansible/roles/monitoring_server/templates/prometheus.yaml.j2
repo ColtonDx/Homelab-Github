@@ -58,6 +58,30 @@ scrape_configs:
     static_configs:
       - targets: ["plex-exporter:9594"]
 {% endif %}
+{% if monitoring_server_snmp_targets %}
+  # UPS and transfer-switch metering through the SNMP exporter: one job, the device name as instance, its module per target
+  - job_name: snmp
+    metrics_path: /snmp
+    scrape_timeout: 20s
+    static_configs:
+{%   for t in monitoring_server_snmp_targets %}
+      - targets: ["{{ t.address }}"]
+        labels: {module: "{{ t.module }}", device: "{{ t.name }}"}
+{%   endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - target_label: __param_auth
+        replacement: lab
+      - source_labels: [device]
+        target_label: instance
+      - target_label: __address__
+        replacement: snmp-exporter:9116
+      - action: labeldrop
+        regex: module|device
+{% endif %}
 {% for job in monitoring_server_scrape_jobs %}
   - job_name: {{ job.name }}
     metrics_path: {{ job.metrics_path | default('/metrics') }}

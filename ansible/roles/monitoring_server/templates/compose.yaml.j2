@@ -85,6 +85,18 @@ services:
 {% endfor %}
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+{% if monitoring_server_snmp_targets %}
+  # Reads UPS and transfer-switch metering over SNMP for Prometheus; reachable only on the stack's network. Distroless with no shell,
+  # so its health is the snmp scrape job, which the scrape-target-down alert watches
+  snmp-exporter:
+    image: {{ monitoring_server_snmp_exporter_image }}
+    container_name: snmp-exporter
+    restart: unless-stopped
+    command: [--config.file=/etc/snmp_exporter/snmp.yml]
+    volumes:
+      - ./snmp/snmp.yml:/etc/snmp_exporter/snmp.yml:ro
+
+{% endif %}
 {% if monitoring_server_geoip | bool %}
       - ./geoip:/etc/alloy/geoip:ro
 {% endif %}
