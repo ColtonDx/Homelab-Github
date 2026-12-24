@@ -20,11 +20,14 @@ proxy_set_header Host $host;
 proxy_read_timeout 300s;
 # Batches of metrics and logs can be several megabytes
 client_max_body_size 64m;
+# Look the services up through Docker's DNS on every request (cached 10s), so a restarted container's new address is picked up
+resolver 127.0.0.11 valid=10s ipv6=off;
 
 # Prometheus: remote write from the hosts' Alloy agents, queries and the UI for the read user
 server {
     listen 9090 ssl;
     server_name _;
+    set $upstream http://prometheus:9090;
 
     # Unauthenticated, for the container's own health check; reveals nothing
     location = /gateway-health {
@@ -35,7 +38,7 @@ server {
         if ($gateway_push = 0) {
             return 401;
         }
-        proxy_pass http://prometheus:9090;
+        proxy_pass $upstream;
     }
 
     location / {
@@ -43,7 +46,7 @@ server {
             add_header WWW-Authenticate 'Basic realm="prometheus"' always;
             return 401;
         }
-        proxy_pass http://prometheus:9090;
+        proxy_pass $upstream;
     }
 }
 
@@ -51,12 +54,13 @@ server {
 server {
     listen 3100 ssl;
     server_name _;
+    set $upstream http://loki:3100;
 
     location = /loki/api/v1/push {
         if ($gateway_push = 0) {
             return 401;
         }
-        proxy_pass http://loki:3100;
+        proxy_pass $upstream;
     }
 
     location / {
@@ -64,6 +68,6 @@ server {
             add_header WWW-Authenticate 'Basic realm="loki"' always;
             return 401;
         }
-        proxy_pass http://loki:3100;
+        proxy_pass $upstream;
     }
 }
