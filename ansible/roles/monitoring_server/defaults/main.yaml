@@ -94,8 +94,8 @@ monitoring_server_opnsense_disabled_collectors: [arp-table, cron-table, wireguar
 # Needs the server owner's token, loaded by app-monitoring.yaml into monitoring_server_plex_token
 monitoring_server_plex_url: ""
 
-# SNMP devices to read (UPS, transfer switch); each needs name, address and module: ups_mib (RFC 1628, most UPS network cards)
-# or apc_ats (APC transfer switches). Empty runs no SNMP exporter. Needs an SNMP v2c community, loaded by app-monitoring.yaml into
+# SNMP devices to read (UPS, transfer switch); each needs name, address and module: ups_mib (RFC 1628, most UPS network cards),
+# eaton_xups (Eaton cards serving only XUPS-MIB) or apc_ats (APC transfer switches). Empty runs no SNMP exporter. Needs an SNMP v2c community, loaded by app-monitoring.yaml into
 # monitoring_server_snmp_community. Scraped as job snmp, with the device's name as instance
 monitoring_server_snmp_targets: []
 # renovate: datasource=docker depName=prom/snmp-exporter
