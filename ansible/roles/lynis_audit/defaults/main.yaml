@@ -1,0 +1,7 @@
+---
+# Lynis test IDs to skip (e.g. FILE-6310 for separate partitions), for findings that don't apply to these hosts; written to custom.prf
+lynis_audit_skip_tests: []
+# systemd OnCalendar for the weekly audit; RandomizedDelaySec spreads hosts over an hour so they don't all run at once
+lynis_audit_schedule: "Sun *-*-* 04:00:00"
+# Folder Alloy's textfile collector reads; must match monitoring_client_textfile_dir
+lynis_audit_textfile_dir: /var/lib/alloy-textfile

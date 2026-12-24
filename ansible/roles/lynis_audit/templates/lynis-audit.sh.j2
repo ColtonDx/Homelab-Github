@@ -1,0 +1,34 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Runs a Lynis audit and turns its report into Prometheus metrics: the hardening index, warning and suggestion counts, one
+# series per warning (test ID), and the time of the run. The file is replaced in one step, so Alloy never reads half of it
+set -eu
+report=/var/log/lynis-report.dat
+out={{ lynis_audit_textfile_dir }}/lynis.prom
+
+lynis audit system --cronjob > /dev/null
+
+tmp=$(mktemp "$out.XXXXXX")
+awk -F= -v now="$(date +%s)" '
+  $1 == "hardening_index" { index_value = $2 }
+  $1 == "warning[]"    { split($2, w, "|"); warnings[w[1]] = 1; nw++ }
+  $1 == "suggestion[]" { ns++ }
+  END {
+    print "# HELP lynis_hardening_index Lynis hardening index (0-100)"
+    print "# TYPE lynis_hardening_index gauge"
+    print "lynis_hardening_index " (index_value + 0)
+    print "# HELP lynis_warnings Warnings in the last Lynis audit"
+    print "# TYPE lynis_warnings gauge"
+    print "lynis_warnings " (nw + 0)
+    print "# HELP lynis_suggestions Suggestions in the last Lynis audit"
+    print "# TYPE lynis_suggestions gauge"
+    print "lynis_suggestions " (ns + 0)
+    print "# HELP lynis_warning One series per warning in the last Lynis audit, by test ID"
+    print "# TYPE lynis_warning gauge"
+    for (t in warnings) print "lynis_warning{test=\"" t "\"} 1"
+    print "# HELP lynis_last_run_timestamp_seconds When the last Lynis audit finished"
+    print "# TYPE lynis_last_run_timestamp_seconds gauge"
+    print "lynis_last_run_timestamp_seconds " now
+  }' "$report" > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$out"

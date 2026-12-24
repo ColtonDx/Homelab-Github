@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# Runs Lynis at low priority and writes its results as metrics for Alloy
+[Unit]
+Description=Lynis security audit
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lynis-audit
+Nice=10
+IOSchedulingClass=idle

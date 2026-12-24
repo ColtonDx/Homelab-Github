@@ -89,6 +89,15 @@
   no_log: true
   notify: Restart alloy
 
+# Readable by everyone, so Alloy's own user can read the metrics; local jobs (GPU sampler, Lynis audit) write .prom files here
+- name: Create the textfile folder
+  ansible.builtin.file:
+    path: "{{ monitoring_client_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 # Samples the Intel iGPU with intel_gpu_top as root (it needs perf counters) and leaves a .prom file for Alloy
 - name: Set up the Intel GPU sampler
   when: monitoring_client_intel_gpu | bool
@@ -97,15 +106,6 @@
       ansible.builtin.apt:
         name: [intel-gpu-tools, python3]
         state: present
-
-    # Readable by everyone, so Alloy's own user can read the metrics
-    - name: Create the textfile folder
-      ansible.builtin.file:
-        path: "{{ monitoring_client_textfile_dir }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
 
     - name: Install the sampler
       ansible.builtin.template:

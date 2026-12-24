@@ -35,5 +35,5 @@ monitoring_client_scrape_targets: []
 monitoring_client_intel_gpu: false
 # Seconds per intel_gpu_top sample; each sample rewrites the metrics file
 monitoring_client_intel_gpu_interval: 15
-# Folder the sampler writes its .prom file to, read by Alloy's textfile collector
+# Folder local jobs (the GPU sampler, the Lynis audit) write .prom files to, read by Alloy's textfile collector
 monitoring_client_textfile_dir: /var/lib/alloy-textfile

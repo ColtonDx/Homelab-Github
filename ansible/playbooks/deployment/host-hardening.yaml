@@ -1,5 +1,6 @@
 ---
-# Baseline hardening for Linux hosts (key-only SSH, no root login, locked root password, no default accounts); safe to re-run
+# Baseline hardening for Linux hosts (key-only SSH, no root login, locked root password, no default accounts) and a weekly
+# Lynis audit that reports what is left as metrics; safe to re-run
 # Inventory: hosts in host_hardening (or target_hosts); settings in docs/inventory/host-hardening.md and the role's defaults
 - name: Baseline host hardening
   hosts: "{{ target_hosts | default('host_hardening') }}"
@@ -11,3 +12,8 @@
     - name: Harden the host
       ansible.builtin.include_role:
         name: ../../roles/host_hardening  # noqa: role-name[path]
+
+    # Weekly audit of everything else Lynis checks, as metrics for monitoring
+    - name: Set up the weekly Lynis audit
+      ansible.builtin.include_role:
+        name: ../../roles/lynis_audit  # noqa: role-name[path]
