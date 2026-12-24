@@ -1,7 +1,8 @@
 #!/bin/sh
 # {{ ansible_managed }}
 # Runs a Lynis audit and turns its report into Prometheus metrics: the hardening index, warning and suggestion counts, one
-# series per warning (test ID), and the time of the run. The file is replaced in one step, so Alloy never reads half of it
+# series per warning (test ID), and the time of the run. The file is replaced in one step, so Alloy never reads half of it.
+# Every warning and suggestion is also printed, one line each, so the full report reaches Loki through the journal
 set -eu
 report=/var/log/lynis-report.dat
 out={{ lynis_audit_textfile_dir }}/lynis.prom
@@ -32,3 +33,15 @@ awk -F= -v now="$(date +%s)" '
   }' "$report" > "$tmp"
 chmod 0644 "$tmp"
 mv "$tmp" "$out"
+
+# One line per finding for the journal (unit lynis-audit.service): kind, test ID, message, details and suggested fix
+awk -F= '
+  $1 == "hardening_index" { print "hardening_index " $2 }
+  $1 == "warning[]" || $1 == "suggestion[]" {
+    kind = ($1 == "warning[]") ? "warning" : "suggestion"
+    n = split(substr($0, length($1) + 2), f, "|")
+    line = kind " " f[1] ": " f[2]
+    if (f[3] != "" && f[3] != "-") line = line " [" f[3] "]"
+    if (f[4] != "" && f[4] != "-") line = line " fix: " f[4]
+    print line
+  }' "$report"
