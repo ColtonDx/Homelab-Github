@@ -1,0 +1,63 @@
+---
+- name: Install Lynis
+  ansible.builtin.apt:
+    name: lynis
+    state: present
+
+# Lynis reads custom.prf after its default profile; only the skipped tests go here
+- name: Write the Lynis profile
+  ansible.builtin.template:
+    src: custom.prf.j2
+    dest: /etc/lynis/custom.prf
+    owner: root
+    group: root
+    mode: "0644"
+
+# Readable by everyone, so Alloy's own user can read the metrics
+- name: Create the textfile folder
+  ansible.builtin.file:
+    path: "{{ lynis_audit_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the audit script
+  ansible.builtin.template:
+    src: lynis-audit.sh.j2
+    dest: /usr/local/sbin/lynis-audit
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the audit service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [lynis-audit.service, lynis-audit.timer]
+  notify: Reload systemd
+
+- name: Reload systemd now, so the timer starts with the new units
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the weekly timer
+  ansible.builtin.systemd_service:
+    name: lynis-audit.timer
+    enabled: true
+    state: started
+
+# A host with no results yet gets its first audit now, in the background, so metrics appear without waiting for the timer
+- name: Check for earlier results
+  ansible.builtin.stat:
+    path: "{{ lynis_audit_textfile_dir }}/lynis.prom"
+  register: lynis_audit_results
+
+- name: Run the first audit
+  ansible.builtin.systemd_service:
+    name: lynis-audit.service
+    state: started
+    no_block: true
+  when: not lynis_audit_results.stat.exists and not ansible_check_mode
