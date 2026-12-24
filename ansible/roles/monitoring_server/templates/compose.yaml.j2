@@ -94,6 +94,8 @@ services:
     image: {{ monitoring_server_snmp_exporter_image }}
     container_name: snmp-exporter
     restart: unless-stopped
+    # Pinned to the group that may read snmp.yml; the distroless image's own default user is not in it
+    user: "65534:65534"
     command: [--config.file=/etc/snmp_exporter/snmp.yml]
     volumes:
       - ./snmp/snmp.yml:/etc/snmp_exporter/snmp.yml:ro
