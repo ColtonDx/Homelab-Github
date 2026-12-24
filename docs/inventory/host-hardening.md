@@ -11,7 +11,7 @@ Read by the **Host | Hardening** job (`ansible/playbooks/deployment/host-hardeni
 - Key-only accounts (`host_hardening_no_password_users`, default `ansible`) have no usable password.
 - Admin accounts keep their passwords: sudo asks for them, and they are the console way in when SSH is down.
 
-- A weekly Lynis audit (`lynis_audit` role, Sundays around 04:00 host time) reports the hardening index, warning and suggestion counts and one `lynis_warning{test=...}` series per warning, through Alloy's textfile collector (needs the monitoring client). The first audit runs straight after the role is applied. Tests that don't apply go in `lynis_audit_skip_tests`.
+- A weekly Lynis audit (`lynis_audit` role, Sundays around 04:00 host time) reports the hardening index, warning and suggestion counts and one `lynis_warning{test=...}` series per warning, through Alloy's textfile collector (needs the monitoring client). Each finding is also logged, one line each, so the full reports are in Loki (`{unit="lynis-audit.service"}`, kept for the log retention period). The first audit runs straight after the role is applied. Tests that don't apply go in `lynis_audit_skip_tests`.
 
 The settings go in `/etc/ssh/sshd_config.d/10-hardening.conf`, which sshd reads before cloud-init's own file, so they win.
 
