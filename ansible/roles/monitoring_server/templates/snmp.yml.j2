@@ -1,8 +1,11 @@
 # SNMP exporter configuration, written by hand rather than with the generator: only the power, load and battery values the lab needs
-# auths.lab is the v2c community; each module lists the subtrees it walks and the values it reports
+# auths.lab is the v2c community and lab_v1 the same community over v1 (cards that refuse v2c); each module lists the subtrees it walks and the values it reports
 auths:
   lab:
     version: 2
+    community: {{ monitoring_server_snmp_community | to_json }}
+  lab_v1:
+    version: 1
     community: {{ monitoring_server_snmp_community | to_json }}
 
 modules:
@@ -47,7 +50,7 @@ modules:
           - labelname: line
             type: gauge
 
-  # Eaton XUPS-MIB (enterprise 534), for Eaton network cards that serve it instead of RFC 1628
+  # Eaton XUPS-MIB (enterprise 534), Eaton's own UPS values; unlike RFC 1628 it includes output watts on older cards
   eaton_xups:
     walk:
       - 1.3.6.1.4.1.534.1.2
