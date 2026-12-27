@@ -1,5 +1,6 @@
 ---
-# Updates one node for update-proxmox.yaml: checks quorum, skips a node with nothing to install, empties it when it will reboot, upgrades, reboots, and restarts the guests that stayed
+# Updates one node for update-proxmox.yaml: checks quorum, skips a node with nothing to install, waits for the clustered workloads to be whole,
+# empties it when it will reboot, upgrades, reboots, restarts the guests that stayed, and waits for the workloads to recover
 # The guests it shuts down are always started again, even when a later step fails
 
 # Proxmox knows the node by its hostname
@@ -53,6 +54,21 @@
   when:
     - not (proxmox_has_updates | bool)
     - not (proxmox_will_reboot | bool)
+
+# A node only goes down once the clustered workloads (OpenBao, Talos, databases, volumes) can lose it, which also covers
+# the previous node's guests coming back; proxmox_health_checks=false skips this
+- name: Wait for the clustered workloads before the node goes down
+  ansible.builtin.include_tasks:
+    file: workload_health.yaml
+    apply:
+      delegate_to: localhost
+      become: false
+      check_mode: false
+  vars:
+    proxmox_health_when: "before {{ proxmox_node }} goes down"
+  when:
+    - proxmox_will_reboot | bool
+    - proxmox_health_checks | default(true) | bool
 
 # The login certificate is short-lived and a full run can outlast it, so each node that will reboot gets a fresh one first,
 # signed for the same throwaway key; ssh reads the new certificate at the next login (after the reboot)
@@ -146,6 +162,21 @@
         - proxmox_will_reboot | bool
         - proxmox_stayed | length > 0
         - not ansible_check_mode
+
+# The run stops here, before the next node, when the workloads don't recover from this one
+- name: Wait for the clustered workloads to recover
+  ansible.builtin.include_tasks:
+    file: workload_health.yaml
+    apply:
+      delegate_to: localhost
+      become: false
+      check_mode: false
+  vars:
+    proxmox_health_when: "after {{ proxmox_node }} came back"
+  when:
+    - proxmox_will_reboot | bool
+    - proxmox_health_checks | default(true) | bool
+    - not ansible_check_mode
 
 # What happened on this node
 - name: Report the node

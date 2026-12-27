@@ -1,0 +1,118 @@
+---
+# For update_node.yaml: waits until the clustered workloads on the nodes are whole, so a node only goes down when the cluster can lose it
+# OpenBao: every vault_cluster member answers unsealed. Talos: talosctl health passes for every node, every CloudNativePG database has
+# all its instances ready, and every attached Longhorn volume is healthy. A check is skipped when its inventory group is empty
+# The caller runs it on the runner (delegate_to localhost, become false). Fails when the workloads aren't whole within proxmox_health_wait minutes (default 20)
+# Needs: proxmox_health_when, a few words for the messages ("before pve-vm-1 goes down"). Talos access as ../../talos/tasks/talos_access.yaml
+
+# Each check retries every 30 s for up to proxmox_health_wait minutes
+- name: Work out how long to wait
+  ansible.builtin.set_fact:
+    proxmox_health_retries: "{{ (proxmox_health_wait | default(20) | int) * 2 }}"
+
+# 200 is the active member and 429 an unsealed standby; sealed (503) or uninitialised (501) members keep the check waiting
+- name: "Wait for every OpenBao member to be unsealed {{ proxmox_health_when }}"
+  ansible.builtin.uri:
+    url: "https://{{ hostvars[item].vault_domain }}:{{ hostvars[item].vault_port | default(8200) }}/v1/sys/health"
+    status_code: [200, 429]
+  loop: "{{ groups['vault_cluster'] | default([]) }}"
+  register: proxmox_bao_health
+  until: proxmox_bao_health.status | default(0) in [200, 429]
+  retries: "{{ proxmox_health_retries }}"
+  delay: 30
+
+# The work folder holds the Talos secrets bundle and an admin kubeconfig, so it is removed however the checks end
+- name: "Check the Talos cluster {{ proxmox_health_when }}"
+  when: groups[talos_group | default('talos_cluster')] | default([]) | length > 0
+  block:
+    # Loads the bundle and writes a talosconfig into a private work folder
+    # Imported, so the caller's apply (run on the runner, no sudo) reaches its tasks too
+    - name: Prepare access to the Talos cluster
+      ansible.builtin.import_tasks: ../../talos/tasks/talos_access.yaml
+
+    # Health checks name every node, so they know what a complete cluster looks like
+    - name: Build the health check arguments
+      ansible.builtin.set_fact:
+        proxmox_talos_health_args: >-
+          {{ ['--control-plane-nodes', talos_controlplane_nodes | map(attribute='address') | join(',')]
+             + (['--worker-nodes', talos_worker_nodes | map(attribute='address') | join(',')] if talos_worker_nodes | length > 0 else []) }}
+
+    # Every node Ready and every etcd member healthy
+    - name: "Wait for every Talos node {{ proxmox_health_when }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ ['talosctl', '--talosconfig', talos_work ~ '/talosconfig', '--nodes', talos_first_address, 'health',
+              '--wait-timeout', (proxmox_health_wait | default(20) | int) ~ 'm'] + proxmox_talos_health_args }}
+      changed_when: false
+
+    # For the database and volume checks, made fresh from the bundle rather than stored anywhere
+    - name: Fetch a kubeconfig
+      ansible.builtin.command:
+        argv: [talosctl, --talosconfig, "{{ talos_work }}/talosconfig", --nodes, "{{ talos_first_address }}", kubeconfig, "{{ talos_work }}/kubeconfig", --force]
+      changed_when: false
+
+    # A cluster without CloudNativePG or Longhorn has nothing to wait for
+    - name: List the resource types the checks read
+      ansible.builtin.command:
+        argv: [kubectl, api-resources, --output, name]
+      environment:
+        KUBECONFIG: "{{ talos_work }}/kubeconfig"
+      register: proxmox_kube_resources
+      changed_when: false
+
+    # A database short of an instance can't lose another: its writes wait for a standby that isn't there
+    - name: "Wait for every database to have all its instances {{ proxmox_health_when }}"
+      ansible.builtin.command:
+        argv: [kubectl, get, clusters.postgresql.cnpg.io, --all-namespaces, --output, json]
+      environment:
+        KUBECONFIG: "{{ talos_work }}/kubeconfig"
+      register: proxmox_cnpg
+      # CloudNativePG reports this phase only when every instance is ready and replicating
+      until: >-
+        proxmox_cnpg.rc == 0 and
+        (proxmox_cnpg.stdout | from_json)['items'] | rejectattr('status.phase', 'equalto', 'Cluster in healthy state') | list | length == 0
+      retries: "{{ proxmox_health_retries }}"
+      delay: 30
+      changed_when: false
+      failed_when: false
+      when: "'clusters.postgresql.cnpg.io' in proxmox_kube_resources.stdout_lines"
+
+    # Says which databases are short, rather than leaving the raw retry output
+    - name: Require every database to be whole
+      ansible.builtin.assert:
+        that:
+          - proxmox_cnpg.rc == 0
+          - proxmox_cnpg_short | length == 0
+        fail_msg: >-
+          {{ proxmox_health_when | capitalize }}: these databases are not whole after {{ proxmox_health_wait | default(20) }} minutes:
+          {{ proxmox_cnpg_short | join(', ') }}. Nothing more was changed; fix them (kubectl get clusters.postgresql.cnpg.io -A) and run again.
+        quiet: true
+      vars:
+        proxmox_cnpg_short: >-
+          {{ (proxmox_cnpg.stdout | default('{"items": []}') | from_json)['items']
+             | rejectattr('status.phase', 'equalto', 'Cluster in healthy state')
+             | map(attribute='metadata') | map(attribute='name') | list }}
+      when: proxmox_cnpg is not skipped
+
+    # A volume still rebuilding its copies after the last node came back would lose one more
+    - name: "Wait for every attached Longhorn volume to be healthy {{ proxmox_health_when }}"
+      ansible.builtin.command:
+        argv: [kubectl, get, volumes.longhorn.io, --namespace, longhorn-system, --output, json]
+      environment:
+        KUBECONFIG: "{{ talos_work }}/kubeconfig"
+      register: proxmox_longhorn
+      until: >-
+        proxmox_longhorn.rc == 0 and
+        (proxmox_longhorn.stdout | from_json)['items'] | selectattr('status.state', 'equalto', 'attached')
+        | rejectattr('status.robustness', 'equalto', 'healthy') | list | length == 0
+      retries: "{{ proxmox_health_retries }}"
+      delay: 30
+      changed_when: false
+      when: "'volumes.longhorn.io' in proxmox_kube_resources.stdout_lines"
+
+  always:
+    - name: Remove the Talos work folder
+      ansible.builtin.file:
+        path: "{{ talos_work }}"
+        state: absent
+      when: talos_work is defined
