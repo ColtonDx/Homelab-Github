@@ -44,10 +44,11 @@ spec:
             # Keep the newest 30 automatic backups instead of all of them, so the volume doesn't fill
             - name: BACKUP_FILE_COUNT_LIMIT
               value: "30"
-          # The image runs supervisord, nginx and the backend as root and writes under /var, so no read-only root or
-          # non-root user; it keeps only the capabilities nginx needs to switch to its worker user and own its files
+          # The image runs supervisord, nginx and the backend as root, so no non-root user; it keeps only the capabilities
+          # nginx needs to switch to its worker user and own its files. Read-only root: the paths it writes are mounted below
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
               add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
@@ -83,6 +84,13 @@ spec:
             # In PKVault's settings, add /data/saves as a save folder
             - name: saves
               mountPath: /data/saves
+            # Scratch space for the paths supervisord, nginx and .NET write at run time (pid files, logs, temp files)
+            - { name: scratch, mountPath: /run, subPath: run }
+            - { name: scratch, mountPath: /run/nginx, subPath: run-nginx }
+            - { name: scratch, mountPath: /var/log/nginx, subPath: log-nginx }
+            - { name: scratch, mountPath: /var/log/supervisord, subPath: log-supervisord }
+            - { name: scratch, mountPath: /var/lib/nginx/tmp, subPath: nginx-tmp }
+            - { name: scratch, mountPath: /tmp, subPath: tmp }
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -91,3 +99,5 @@ spec:
         - name: saves
           persistentVolumeClaim:
             claimName: pkvault-saves
+        - name: scratch
+          emptyDir: {}
