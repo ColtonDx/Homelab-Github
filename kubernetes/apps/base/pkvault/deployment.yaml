@@ -87,8 +87,7 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: pkvault-data
-        # The TrueNAS share the Switch saves go into (NAS_ADDRESS and PKVAULT_SAVES_PATH from cluster-settings)
+        # The NAS share the Switch saves go into (saves-volume.yaml)
         - name: saves
-          nfs:
-            server: ${NAS_ADDRESS}
-            path: ${PKVAULT_SAVES_PATH}
+          persistentVolumeClaim:
+            claimName: pkvault-saves

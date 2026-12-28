@@ -1,0 +1,7 @@
+---
+# The SMB storage driver: lets an app mount a NAS share with its own username and password (NFS here only trusts addresses)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - repository.yaml
+  - release.yaml
