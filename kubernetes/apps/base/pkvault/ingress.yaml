@@ -23,3 +23,25 @@ spec:
                 name: pkvault
                 port:
                   number: 80
+---
+# The one path outside the password gate: the app's icon (a public static file), so Uptime Kuma and Homepage can tell the
+# app is answering. Without it, a check only ever sees Traefik's login prompt, even with the app down
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pkvault-health
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  rules:
+    - host: pkvault.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+      http:
+        paths:
+          - path: /icon.ico
+            pathType: Exact
+            backend:
+              service:
+                name: pkvault
+                port:
+                  number: 80

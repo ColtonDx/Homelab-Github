@@ -350,7 +350,8 @@
             # Homepage's built-in Material Design icon, so no icon file is needed
             icon: mdi-pokeball
             description: Pokemon Storage
-            # No status dot: every page is behind its password gate, so a check would only see the login prompt; Uptime Kuma checks it
+            # Runs on Kubernetes behind a password gate, so the status dot checks the one public file, its icon
+            siteMonitor: https://pkvault.{{ kube_domain }}/icon.ico
         - ROMM:
             href: https://romm.{{ domain }}
             icon: {{ icons_url }}/romm.png
