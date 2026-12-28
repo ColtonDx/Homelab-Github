@@ -1,0 +1,25 @@
+---
+# Flux fills in the host from the cluster's cluster-settings ConfigMap; every request passes the password gate first
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pkvault
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # <namespace>-<middleware>@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: pkvault-basic-auth@kubernetescrd
+    uptime-kuma/name: PKVault (Kubernetes)
+    uptime-kuma/group: Kubernetes
+spec:
+  rules:
+    - host: pkvault.${CLUSTER_SUBDOMAIN}.${DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pkvault
+                port:
+                  number: 80

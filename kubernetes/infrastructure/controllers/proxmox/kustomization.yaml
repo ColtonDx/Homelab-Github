@@ -1,5 +1,5 @@
 ---
-# Controllers for clusters on Proxmox: a load balancer, the ingress on it, and Longhorn storage on the nodes' data disks
+# Controllers for clusters on Proxmox: a load balancer, the ingress on it, Longhorn storage on the nodes' data disks, and SMB mounts of NAS shares
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -7,3 +7,4 @@ resources:
   - metallb
   - traefik
   - longhorn
+  - smb-csi

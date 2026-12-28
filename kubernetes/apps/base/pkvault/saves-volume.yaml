@@ -1,0 +1,41 @@
+---
+# The NAS share the Switch saves go into, mounted over SMB with its own TrueNAS user (pkvault, this share only).
+# NAS_ADDRESS and PKVAULT_SAVES_SHARE come from cluster-settings; the login from Vault (secrets.yaml)
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pkvault-saves
+spec:
+  capacity:
+    storage: 10Gi # Not enforced on SMB; the share's own quota applies
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain # Deleting the app never touches the files on the NAS
+  storageClassName: ""
+  claimRef: # Only this app's claim can bind it
+    namespace: pkvault
+    name: pkvault-saves
+  mountOptions:
+    - vers=3.1.1
+    - seal # Encrypt the traffic, not just sign it
+    - dir_mode=0770
+    - file_mode=0660
+  csi:
+    driver: smb.csi.k8s.io
+    volumeHandle: pkvault-saves # Unique across the cluster
+    volumeAttributes:
+      source: //${NAS_ADDRESS}/${PKVAULT_SAVES_SHARE}
+    nodeStageSecretRef:
+      name: pkvault-smb
+      namespace: pkvault
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pkvault-saves
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: ""
+  volumeName: pkvault-saves
+  resources:
+    requests:
+      storage: 10Gi
