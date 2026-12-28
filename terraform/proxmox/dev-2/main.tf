@@ -122,10 +122,11 @@ resource "proxmox_vm_qemu" "dev_2" {
     # Refuse any plan that would destroy or replace this VM, which holds live development work
     prevent_destroy = true
 
-    # The template only matters at creation; disks, network, cloud-init and console settings are left as they are on the live VM so an apply cannot disturb them
+    # The template only matters at creation; network, cloud-init and console settings are left as they are on the live VM so an apply cannot disturb them.
+    # Disks are managed so os_disk_size can grow the OS disk in place (Proxmox only grows disks, never shrinks them)
     ignore_changes = [
       clone, full_clone,
-      disks, network, ipconfig0, ciupgrade, os_type,
+      network, ipconfig0, ciupgrade, os_type,
       serial, vga, boot, scsihw, bios, startup_shutdown,
     ]
   }
