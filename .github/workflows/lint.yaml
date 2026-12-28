@@ -54,11 +54,11 @@ jobs:
         with:
           python-version: "3.13"
 
-      # Versions match runner_python_packages and runner_collection_pins in semaphore-runner.yaml
+      # Versions match runner_python_packages and runner_collection_pins in semaphore-runner.yaml; collections fall back to their source tags when Galaxy is down
       - name: Install Ansible and collections
         run: |
           pip install ansible-core==2.22.1 hvac
-          ansible-galaxy collection install community.general:==14.1.0 community.hashi_vault:==7.1.0 ansible.posix:==2.2.2 lucasheld.uptime_kuma:==1.2.0 oxlorg.opnsense:==26.7.11 netbox.netbox:==3.24.0 community.network:==5.1.0 ansible.netcommon:==8.8.1
+          sh ci/install-collections.sh
 
       # Every file under ansible/ whose top level is a list of plays
       - name: Run syntax checks
