@@ -1,0 +1,14 @@
+---
+# PKVault: Pokemon storage and save editing (built on PKHeX). One copy; its own storage on a Longhorn volume, and the
+# Switch save files on a TrueNAS share (NFS here, SMB from the PC) so they can be copied in and back out
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pkvault
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - middleware.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml

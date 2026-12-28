@@ -1,0 +1,13 @@
+---
+# A stable in-cluster address for the app, whichever node it runs on
+apiVersion: v1
+kind: Service
+metadata:
+  name: pkvault
+spec:
+  selector:
+    app: pkvault
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

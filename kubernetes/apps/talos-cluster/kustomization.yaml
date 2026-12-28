@@ -12,6 +12,7 @@ resources:
   - ../base/housebinder
   - ../base/karakeep
   - ../base/netbox
+  - ../base/pkvault
   - ../base/powderroom
   - ../base/tools
   - ../base/vaultwarden

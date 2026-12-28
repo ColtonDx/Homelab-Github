@@ -345,6 +345,12 @@
             # Not a Docker container Homepage can see, so the status dot checks the link
             siteMonitor: https://berserktcg.dev.{{ domain }}
             description: BerserkTCG
+        - PKVault:
+            href: https://pkvault.{{ kube_domain }}
+            # Homepage's built-in Material Design icon, so no icon file is needed
+            icon: mdi-pokeball
+            description: Pokemon Storage
+            # No status dot: every page is behind its password gate, so a check would only see the login prompt; Uptime Kuma checks it
         - ROMM:
             href: https://romm.{{ domain }}
             icon: {{ icons_url }}/romm.png

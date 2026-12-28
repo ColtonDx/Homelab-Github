@@ -1,0 +1,13 @@
+---
+# PKVault's own storage: its central Pokemon bank, settings, logs and the backups it takes on every save. Longhorn's
+# default three copies, backed up nightly
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pkvault-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi

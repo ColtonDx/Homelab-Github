@@ -1,0 +1,94 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pkvault
+  labels:
+    app: pkvault
+spec:
+  # One copy: its storage is a disk only one node can attach. If its node fails, Kubernetes starts it on another node
+  # (see tolerations) and the volume follows
+  replicas: 1
+  strategy: # Stop the old copy before starting the new one, since only one can hold the disk
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pkvault
+  template:
+    metadata:
+      labels:
+        app: pkvault
+    spec:
+      automountServiceAccountToken: false # No reason to talk to the Kubernetes API
+      # Move to another node 30 seconds after this node stops answering, instead of the default 5 minutes
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pkvault
+          # Tag and digest, so an upgrade is a reviewed change to this file
+          image: ghcr.io/chnapy/pkvault:2.6.1@sha256:84a5683033deec6fd81a241c95ad231c52b1ba577d05314495c87df959cfa641
+          ports:
+            - name: http
+              containerPort: 3000 # nginx in the image: the web app, and the API passed to the backend
+          env:
+            # Keep the newest 30 automatic backups instead of all of them, so the volume doesn't fill
+            - name: BACKUP_FILE_COUNT_LIMIT
+              value: "30"
+          # The image runs supervisord, nginx and the backend as root and writes under /var, so no read-only root or
+          # non-root user; it keeps only the capabilities nginx needs to switch to its worker user and own its files
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+          startupProbe: # The backend loads PKHeX data at start; allow it up to 3 minutes
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: # Only receive traffic once the app answers
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # Restart a hung app
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "1Gi"
+          volumeMounts:
+            - name: data
+              mountPath: /pkvault
+            # In PKVault's settings, add /data/saves as a save folder
+            - name: saves
+              mountPath: /data/saves
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pkvault-data
+        # The TrueNAS share the Switch saves go into (NAS_ADDRESS and PKVAULT_SAVES_PATH from cluster-settings)
+        - name: saves
+          nfs:
+            server: ${NAS_ADDRESS}
+            path: ${PKVAULT_SAVES_PATH}
