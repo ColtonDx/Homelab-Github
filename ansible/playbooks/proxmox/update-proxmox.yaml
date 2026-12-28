@@ -6,6 +6,8 @@
 # Optional: proxmox_shutdown_timeout (default 300 s) per guest that stays, after which proxmox_force_stop (default true) stops it hard instead of failing the run
 # Optional: proxmox_reboot_timeout (default 1800 s) for a node to go down and come back, proxmox_reconnect_timeout (default 300 s) to log in again after it,
 # proxmox_cert_min_left (default 1200 s) of login certificate a node must have left before it starts, proxmox_stopped_record (default /var/lib/proxmox-update/stopped-guests.json)
+# Health: before a node goes down and after it comes back, waits up to proxmox_health_wait (default 20) minutes for OpenBao, Talos, the CloudNativePG
+# databases and Longhorn volumes to be whole (tasks/workload_health.yaml) and stops otherwise; proxmox_health_checks=false skips it
 # Recovery: proxmox_recover=true changes nothing but starts the guests an earlier run shut down and never restarted (as recorded on each node)
 
 # A pattern that matches no node would otherwise "succeed" having done nothing
