@@ -42,6 +42,7 @@
     # lucasheld.uptime_kuma for the uptime-kuma playbooks, on uptime-kuma-api2 above since its own library stopped at Kuma 1.x; oxlorg.opnsense, with httpx above, for Dnsmasq reservations
     # netbox.netbox, with pynetbox above, for netbox/seed.yaml
     # community.network (unmaintained, last release, but the only ICX modules) and ansible.netcommon, with ansible-pylibssh above, for the network playbooks
+    # CI installs the same versions (ci/install-collections.sh): change both together
     runner_collection_pins:
       - community.general:==14.1.0
       - community.hashi_vault:==7.1.0
