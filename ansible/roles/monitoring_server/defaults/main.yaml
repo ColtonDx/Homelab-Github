@@ -4,7 +4,7 @@ monitoring_server_dir: /opt/monitoring
 
 # Image versions, pinned so upgrades are deliberate changes
 # renovate: datasource=docker depName=grafana/grafana
-monitoring_server_grafana_version: "13.4.0"
+monitoring_server_grafana_version: "13.4.1"
 # renovate: datasource=docker depName=grafana/loki
 monitoring_server_loki_version: "3.7.11"
 # renovate: datasource=docker depName=prom/prometheus
