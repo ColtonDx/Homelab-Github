@@ -2,7 +2,7 @@
 # Read-only check of the Ruckus/Brocade ICX switches: logs in with the automation account and reports model and firmware
 # Changes nothing, so it doubles as the connection test before any config playbook runs
 # Inventory (switches group): ansible_user, network_vault_path (Vault secret) and per host network_vault_field (the login password's field)
-# Needs community.network and ansible.netcommon on the runner (runner_collection_pins in deployment/semaphore-runner.yaml)
+# Needs community.network and ansible.netcommon on the runner (ansible/collection-pins.yaml)
 # Optional per host: network_legacy_kex=true allows the weak key exchange old firmware needs, for that host's address only
 # Extra vars: target_hosts (default switches)
 

@@ -12,6 +12,10 @@
   become: true
   gather_facts: true
 
+  # collection_pins: the collections and the commits they install from
+  vars_files:
+    - ../../collection-pins.yaml
+
   vars:
     # The runner must match the Semaphore server's version
     runner_semaphore_version: "2.20.23"
@@ -38,20 +42,11 @@
       - httpx==0.29.0
       - pynetbox==7.9.0
       - ansible-pylibssh==1.4.0
-    # community.general for the terraform and archive modules, community.hashi_vault for tasks/var_lookup.yaml, ansible.posix for the Malcolm data-disk mount
-    # lucasheld.uptime_kuma for the uptime-kuma playbooks, on uptime-kuma-api2 above since its own library stopped at Kuma 1.x; oxlorg.opnsense, with httpx above, for Dnsmasq reservations
-    # netbox.netbox, with pynetbox above, for netbox/seed.yaml
-    # community.network (unmaintained, last release, but the only ICX modules) and ansible.netcommon, with ansible-pylibssh above, for the network playbooks
-    # CI installs the same versions (ci/install-collections.sh): change both together
-    runner_collection_pins:
-      - community.general:==14.1.0
-      - community.hashi_vault:==7.1.0
-      - ansible.posix:==2.2.2
-      - lucasheld.uptime_kuma:==1.2.0
-      - oxlorg.opnsense:==26.7.11
-      - netbox.netbox:==3.24.0
-      - community.network:==5.1.0
-      - ansible.netcommon:==8.8.1
+    # Each pin as name:version (the tag without a leading v), to compare with what is installed
+    runner_pin_ids: "{{ collection_pins | map(attribute='name') | zip(collection_pins | map(attribute='tag') | map('regex_replace', '^v', '')) | map('join', ':') | list }}"
+    # The pins not installed at their version; runner_installed (name:version list) is set by the task that uses it
+    runner_pins_not_installed: >-
+      {% set out = [] %}{% for pin, pin_id in collection_pins | zip(runner_pin_ids) if pin_id not in runner_installed %}{% set _ = out.append(pin) %}{% endfor %}{{ out }}
     # An explicit semaphore_url wins; otherwise Semaphore sits with the other Docker apps
     runner_semaphore_url: "{{ (semaphore_url | default('https://semaphore.' ~ docker_domain if docker_domain is defined else '', true)) | regex_replace('/+$', '') }}"
     runner_user: semaphore
@@ -132,43 +127,60 @@
         virtualenv: "{{ runner_venv }}"
         virtualenv_command: "{{ ansible_facts.python.executable | default('/usr/bin/python3') }} -m venv"
 
-    # Pinned above; --upgrade moves an installed collection to the pinned version in either direction
+    # Read first, so only a collection that is missing or at another version is installed
+    - name: List the installed collections
+      ansible.builtin.command:
+        argv: ["{{ runner_venv }}/bin/ansible-galaxy", collection, list, -p, "{{ runner_collections }}", --format, json]
+      environment:
+        ANSIBLE_COLLECTIONS_PATH: "{{ runner_collections }}"
+      register: runner_galaxy_before
+      changed_when: false
+      failed_when: false
+      # Read-only, so it also runs in check mode
+      check_mode: false
+
+    # From each project's Git repository at the pinned commit, never Galaxy; --no-deps since every dependency is pinned too
     - name: Install the collections
       ansible.builtin.command:
-        argv: "{{ [runner_venv ~ '/bin/ansible-galaxy', 'collection', 'install', '--upgrade', '-p', runner_collections] + runner_collection_pins }}"
-      # Otherwise a copy in root's own collection paths counts as installed and is skipped, though jobs never see it
+        argv: >-
+          {{ [runner_venv ~ '/bin/ansible-galaxy', 'collection', 'install', '--no-deps', '--force', '-p', runner_collections]
+             + (runner_pins_not_installed | map(attribute='source') | zip(runner_pins_not_installed | map(attribute='commit'))
+                | map('join', '.git,') | map('regex_replace', '^', 'git+https://github.com/') | list) }}
       environment:
         ANSIBLE_COLLECTIONS_PATH: "{{ runner_collections }}"
       register: runner_galaxy
-      changed_when: "'was installed successfully' in runner_galaxy.stdout"
+      changed_when: true
+      when: runner_pins_not_installed | length > 0
+      vars:
+        # name:version of each installed collection (ansible-galaxy lists them per collection path)
+        runner_found: "{{ runner_galaxy_before.stdout | default('{}', true) | from_json | dict2items | map(attribute='value') | combine | dict2items }}"
+        runner_installed: "{{ runner_found | map(attribute='key') | zip(runner_found | map(attribute='value.version')) | map('join', ':') | list }}"
 
     # ansible-galaxy can exit 0 without installing everything, so read back what is really there
-    - name: List the installed collections
+    - name: List the collections now installed
       ansible.builtin.command:
         argv: ["{{ runner_venv }}/bin/ansible-galaxy", collection, list, -p, "{{ runner_collections }}", --format, json]
       environment:
         ANSIBLE_COLLECTIONS_PATH: "{{ runner_collections }}"
       register: runner_galaxy_list
       changed_when: false
-      # Read-only, so it also runs in check mode
       check_mode: false
 
-    # Names each pin that is missing or at another version, with what ansible-galaxy printed; skipped in check mode, where nothing was installed
+    # Names each pin that is missing or at another version; skipped in check mode, where nothing was installed
     - name: Require every pinned collection
       ansible.builtin.assert:
         that:
           - runner_galaxy_missing | length == 0
         fail_msg: >-
-          Not installed at the pinned version: {{ runner_galaxy_missing | join(', ') }}.
-          ansible-galaxy said: {{ (runner_galaxy.stdout ~ ' ' ~ runner_galaxy.stderr) | trim | truncate(800) }}
+          Not installed at the pinned version: {{ runner_galaxy_missing | map(attribute='name') | join(', ') }}.
+          ansible-galaxy said: {{ ((runner_galaxy.stdout | default('')) ~ ' ' ~ (runner_galaxy.stderr | default(''))) | trim | truncate(800) }}
         quiet: true
       when: not ansible_check_mode
       vars:
-        runner_galaxy_found: "{{ runner_galaxy_list.stdout | from_json | dict2items | map(attribute='value') | combine }}"
-        runner_galaxy_missing: >-
-          {{ runner_collection_pins | reject('in', runner_galaxy_found | dict2items
-             | map(attribute='key') | zip(runner_galaxy_found | dict2items | map(attribute='value.version'))
-             | map('join', ':==') | list) | list }}
+        # name:version of each installed collection (ansible-galaxy lists them per collection path)
+        runner_found: "{{ runner_galaxy_list.stdout | default('{}', true) | from_json | dict2items | map(attribute='value') | combine | dict2items }}"
+        runner_installed: "{{ runner_found | map(attribute='key') | zip(runner_found | map(attribute='value.version')) | map('join', ':') | list }}"
+        runner_galaxy_missing: "{{ runner_pins_not_installed }}"
 
     # Compare before downloading, so a re-run is quick and only a version change replaces the binary
     - name: Read the installed Terraform version

@@ -1,0 +1,55 @@
+---
+# Ansible collections for the Semaphore runner (deployment/semaphore-runner.yaml) and CI (ci/install-collections.sh)
+# Installed from each project's own Git repository at the commit behind its release tag, never from Galaxy, and
+# without dependency resolution (which would reach Galaxy), so every dependency is listed here too
+# source: GitHub owner/repo; tag: the release tag (its version, less any leading v); commit: the commit that tag points at
+collection_pins:
+  # The terraform and archive modules
+  - name: community.general
+    source: ansible-collections/community.general
+    tag: 14.1.0
+    commit: cc761228a823927e5e9e85a6d8b0683aa0269ddd
+  # Needed by community.general
+  - name: community.library_inventory_filtering_v1
+    source: ansible-collections/community.library_inventory_filtering
+    tag: 1.1.5
+    commit: 5f70dd8678885157cb186e8b64382a30cab3e12f
+  # tasks/var_lookup.yaml
+  - name: community.hashi_vault
+    source: ansible-collections/community.hashi_vault
+    tag: 7.1.0
+    commit: 1b1698a6e065d88663c8cd460bdb1998aca00aeb
+  # The Malcolm data-disk mount
+  - name: ansible.posix
+    source: ansible-collections/ansible.posix
+    tag: 2.2.2
+    commit: e98d9a0756458be1ac710988498000973889075c
+  # The uptime-kuma playbooks (on uptime-kuma-api2, since its own library stopped at Kuma 1.x)
+  - name: lucasheld.uptime_kuma
+    source: lucasheld/ansible-uptime-kuma
+    tag: 1.2.0
+    commit: 1c95b80bebfcdaf5c8a94cdeab5f349abc4b210b
+  # Dnsmasq reservations (with httpx)
+  - name: oxlorg.opnsense
+    source: O-X-L/ansible-opnsense
+    tag: 26.7.11
+    commit: ad40a11e36f332e1b502b0f914e7e84803478270
+  # netbox/seed.yaml (with pynetbox)
+  - name: netbox.netbox
+    source: netbox-community/ansible_modules
+    tag: v3.24.0
+    commit: 8b58fa01f5871c64708c6ceb11a0b22f8f08b85f
+  # The network playbooks (with ansible-pylibssh); community.network is unmaintained but has the only ICX modules
+  - name: community.network
+    source: ansible-collections/community.network
+    tag: 5.1.0
+    commit: cee688476bcf19180e6bfc12b38d173a332e49c6
+  - name: ansible.netcommon
+    source: ansible-collections/ansible.netcommon
+    tag: v8.8.1
+    commit: 7ac21f9a01c04d76bf6a1d16fcd1a4f8dec3c4de
+  # Needed by ansible.netcommon
+  - name: ansible.utils
+    source: ansible-collections/ansible.utils
+    tag: v6.1.1
+    commit: 1f3e1bdfe2ba8904d397222dd6f90911d6f2402b

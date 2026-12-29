@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      # Versions match runner_python_packages and runner_collection_pins in semaphore-runner.yaml; collections fall back to their source tags when Galaxy is down
+      # Versions match runner_python_packages in semaphore-runner.yaml; collections come from ansible/collection-pins.yaml, as on the runner
       - name: Install Ansible and collections
         run: |
           pip install ansible-core==2.22.1 hvac
