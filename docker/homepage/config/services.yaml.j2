@@ -341,7 +341,8 @@
         - Berserk:
             # The dev server's copy
             href: https://berserktcg.dev.{{ domain }}
-            icon: {{ icons_url }}/mdi-sword.svg
+            # The Brand of Sacrifice, from the game's own art in its repository on GitLab
+            icon: {{ host_url('gitlab') }}/development/BerserkTCG-Docker/-/raw/main/art-assets/land/brand.webp
             # Not a Docker container Homepage can see, so the status dot checks the link
             siteMonitor: https://berserktcg.dev.{{ domain }}
             description: BerserkTCG
