@@ -86,10 +86,10 @@
     },
     {
       "customType": "regex",
-      "description": "Ansible collections pinned as namespace.name:==version, on the runner and in CI",
-      "managerFilePatterns": ["/^ansible/playbooks/deployment/semaphore-runner\\.yaml$/", "/^\\.github/workflows/lint\\.yaml$/"],
-      "matchStrings": ["(?<depName>[a-z0-9_]+\\.[a-z0-9_]+):==(?<currentValue>[0-9][^\\s\"']*)"],
-      "datasourceTemplate": "galaxy-collection"
+      "description": "Ansible collections, installed from their Git sources at a release tag's commit (runner and CI)",
+      "managerFilePatterns": ["/^ansible/collection-pins\\.yaml$/"],
+      "matchStrings": ["source: (?<depName>\\S+)\\n\\s+tag: (?<currentValue>\\S+)\\n\\s+commit: (?<currentDigest>[0-9a-f]{40})"],
+      "datasourceTemplate": "github-tags"
     },
     {
       "customType": "regex",
