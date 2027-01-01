@@ -8,9 +8,10 @@
     proxmox_bk_j: "{{ job }}"
     proxmox_bk_prune: "{{ job.retention | dictsort | map('join', '=') | sort | join(',') }}"
     proxmox_bk_existing: "{{ proxmox_bk_jobs.stdout | from_json | selectattr('id', 'equalto', job.job_id) | first | default({}) }}"
+    proxmox_bk_fleecing: "{{ 'enabled=1,storage=' ~ job.fleecing_storage if job.fleecing_storage | length > 0 else 'enabled=0' }}"
   vars:
     job: >-
-      {{ proxmox_bk | dict2items | selectattr('key', 'in', ['storage_id', 'mode', 'compress', 'vmids', 'exclude', 'notification_mode', 'mailto'])
+      {{ proxmox_bk | dict2items | selectattr('key', 'in', ['storage_id', 'mode', 'compress', 'vmids', 'exclude', 'notification_mode', 'mailto', 'fleecing_storage'])
          | items2dict | combine(proxmox_bk_job_item) }}
   run_once: true
 
@@ -19,14 +20,14 @@
   ansible.builtin.set_fact:
     proxmox_bk_args: >-
       {{ ['--schedule', proxmox_bk_j.schedule, '--storage', proxmox_bk_j.storage_id, '--mode', proxmox_bk_j.mode,
-          '--compress', proxmox_bk_j.compress, '--prune-backups', proxmox_bk_prune, '--enabled', '1']
+          '--compress', proxmox_bk_j.compress, '--prune-backups', proxmox_bk_prune, '--fleecing', proxmox_bk_fleecing, '--enabled', '1']
          + (['--vmid', proxmox_bk_j.vmids | join(','), '--all', '0'] if proxmox_bk_j.vmids | length > 0 else ['--all', '1'])
          + (['--exclude', proxmox_bk_j.exclude | join(',')] if proxmox_bk_j.exclude | length > 0 and proxmox_bk_j.vmids | length == 0 else [])
          + (['--notification-mode', proxmox_bk_j.notification_mode] if proxmox_bk_j.notification_mode | length > 0 else [])
          + (['--mailto', proxmox_bk_j.mailto, '--mailnotification', 'failure'] if proxmox_bk_j.mailto | length > 0 else []) }}
   run_once: true
 
-# Retention comes back as either a string or a dict depending on the Proxmox release, so both are normalised before comparing
+# Retention and fleecing come back as either a string or a dict depending on the Proxmox release, so both are normalised before comparing
 - name: Compare with what it should be, job {{ proxmox_bk_job_item.job_id }}
   ansible.builtin.set_fact:
     proxmox_bk_differs: >-
@@ -36,6 +37,7 @@
          or proxmox_bk_existing.mode | default('') != proxmox_bk_j.mode
          or proxmox_bk_existing.compress | default('') != proxmox_bk_j.compress
          or (proxmox_bk_existing.enabled | default(1) | int) != 1
+         or existing_fleecing != proxmox_bk_fleecing
          or (proxmox_bk_j.notification_mode | length > 0 and proxmox_bk_existing['notification-mode'] | default('auto') != proxmox_bk_j.notification_mode)
          or (existing_prune if existing_prune is string else existing_prune | dictsort | map('join', '=') | join(','))
             .split(',') | sort | join(',') != proxmox_bk_prune
@@ -44,6 +46,13 @@
          or (proxmox_bk_existing.exclude | default('') | string) != (proxmox_bk_j.exclude | join(',') if proxmox_bk_j.vmids | length == 0 else '') }}
   vars:
     existing_prune: "{{ proxmox_bk_existing['prune-backups'] | default('') }}"
+    # As enabled=0, or enabled=1,storage=<id>, whatever form Proxmox returned it in
+    existing_fleecing_dict: >-
+      {{ fl if fl is mapping else dict(fl | string | split(',') | select('search', '=') | map('split', '=', 1)) }}
+    existing_fleecing: >-
+      {{ 'enabled=1,storage=' ~ existing_fleecing_dict.storage | default('')
+         if existing_fleecing_dict.enabled | default(0) | int == 1 else 'enabled=0' }}
+    fl: "{{ proxmox_bk_existing.fleecing | default({}) }}"
   run_once: true
 
 # A new job
