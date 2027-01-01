@@ -17,7 +17,8 @@ spec:
       owner: vaultwarden
   postgresql:
     # Synchronous when it can: each write waits for one replica's confirmation, but with no replica up (two nodes down,
-    # or one down and one still rejoining) writes carry on rather than stopping; the WAL archive still has every change
+    # or one down and one still rejoining) writes carry on rather than stopping. Until a replica is back, the newest changes
+    # exist only on the primary and, a few minutes later, in the WAL archive
     synchronous:
       method: any
       number: 1
