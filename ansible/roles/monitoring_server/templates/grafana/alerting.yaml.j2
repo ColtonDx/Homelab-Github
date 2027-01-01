@@ -45,13 +45,15 @@ contactPoints:
 policies:
   - orgId: 1
     receiver: discord
-    group_by: [alertname, host]
+    # Criticals group by alert only, so many hosts failing at once (a node or network outage) make one post
+    group_by: [alertname]
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 4h
     routes:
       # Warnings wait 2 minutes so alerts from one cause post together, then at most every 30 minutes per group
       - receiver: discord-warnings
+        group_by: [alertname, host]
         object_matchers:
           - [severity, '=', warning]
         group_wait: 2m
