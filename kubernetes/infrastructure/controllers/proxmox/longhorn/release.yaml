@@ -27,3 +27,6 @@ spec:
       # When a node stops answering, force-delete its pods so their volumes can attach on another node; otherwise a
       # single-copy app with a volume stays down until the node returns
       nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
+      # Let a node drain once its last-copy volumes are detached; the default blocks the drain for as long as a
+      # single-copy database volume lives there, so every shutdown waits out the full drain timeout
+      nodeDrainPolicy: allow-if-replica-is-stopped
