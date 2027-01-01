@@ -338,6 +338,14 @@
             # Not a Docker container Homepage can see, so the status dot checks the link
             siteMonitor: https://magic.{{ docker_domain }}
             description: GameTable
+        - Magic Ledger:
+            # The dev server's copy for now; the address changes when the app moves to Kubernetes
+            href: https://magic-ledger.dev.{{ domain }}
+            # The app's own icon
+            icon: https://magic-ledger.dev.{{ domain }}/static/home/icon-192.png
+            # Not a Docker container Homepage can see, so the status dot checks its health page
+            siteMonitor: https://magic-ledger.dev.{{ domain }}/health
+            description: Magic card ledger
         - Berserk:
             # The dev server's copy
             href: https://berserktcg.dev.{{ domain }}
