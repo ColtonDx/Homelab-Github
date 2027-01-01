@@ -21,7 +21,7 @@
     runner_semaphore_version: "2.20.23"
     runner_terraform_version: "1.16.4"
     # talosctl should be within one minor release of the cluster, and kubectl within one of Kubernetes
-    runner_talosctl_version: "1.14.6"
+    runner_talosctl_version: "1.15.0"
     runner_kubectl_version: "1.37.2"
     # sha256 of each download, by tool, version and CPU, recorded here so a compromised release server cannot swap both
     # file and checksum; a version without an entry fails. Terraform's came from HashiCorp's GPG-signed SHA256SUMS
@@ -29,7 +29,7 @@
       terraform:
         "1.16.4": {amd64: dc94af0eef1147718ad7c8daea792ed199e3e0492eec180d0adafa2a65a879df, arm64: 8263f301cb1a24489a4adeed147bf28504053f77237b3ea97a0ef2972659de30}
       talosctl:
-        "1.14.6": {amd64: 11acde7f7578ffe9cbe6fb8349b34595065f597de0842615982e350b365de987, arm64: fd22e0678d783105646d824c23ee45cf7a57f737edae274ca41376d03a4def65}
+        "1.15.0": {amd64: 609de34d0484df86edd70c75b6718e5de7260f11ca7b55cd68bc629d8fccd8da, arm64: 039f7b831dabb96a7811d9e7330a974e9cbf16d6e6f81406a54b1a47ec146399}
       kubectl:
         "1.37.2": {amd64: c04487523e7aa7d1493f7808174c899db93d7a9cf57531420cd76b9bd415f8f4, arm64: fcc16f63186659d9722014b7e02d5fdd2d4e669cb8c0ab66365d7d3b8ba03509}
       semaphore:
