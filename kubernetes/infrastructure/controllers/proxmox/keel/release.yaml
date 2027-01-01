@@ -1,0 +1,65 @@
+---
+# Pinned, so an upgrade is a reviewed change to this file. Only Deployments annotated keel.sh/policy are touched; Keel polls
+# their registry for a new digest of the same tag and restarts them onto it
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: keel
+  namespace: keel
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: keel
+      version: 1.2.3
+      sourceRef:
+        kind: HelmRepository
+        name: keel
+        namespace: flux-system
+  values:
+    # Registry polling only: no Helm release updates, no web UI or service, no notifications (Kuma and Flux already report)
+    helmProvider:
+      enabled: false
+    polling:
+      enabled: true
+      defaultSchedule: "@every 5m"
+    service:
+      enabled: false
+    # The chart's default role also reads every Secret in the cluster (for registry logins); our images pull without one, so
+    # this role leaves Secrets out
+    rbac:
+      clusterRole:
+        rules:
+          - apiGroups: [""]
+            resources: [namespaces]
+            verbs: [get, watch, list]
+          - apiGroups: ["", apps]
+            resources: [pods, replicasets, deployments]
+            verbs: [get, watch, list, update, delete]
+          - apiGroups: [""]
+            resources: [configmaps]
+            verbs: [get, create, update]
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      fsGroup: 65534
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    # Keel keeps its small audit database in /data; a scratch volume is enough (nothing in it needs to survive a restart)
+    extraVolumes:
+      - name: data
+        emptyDir: {}
+    extraVolumeMounts:
+      - name: data
+        mountPath: /data

@@ -5,6 +5,11 @@ metadata:
   name: powderroom
   labels:
     app: powderroom
+  # Keel redeploys this app when a new :latest image is pushed (checked every 5 minutes)
+  annotations:
+    keel.sh/policy: force
+    keel.sh/match-tag: "true"
+    keel.sh/trigger: poll
 spec:
   # One copy: SQLite on a disk only one node can attach. If its node fails, Kubernetes starts it on another node
   # (see tolerations) and the volume follows
