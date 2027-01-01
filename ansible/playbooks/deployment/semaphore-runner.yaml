@@ -1,14 +1,16 @@
 ---
 # Builds a Semaphore remote runner on the machine it runs on: Ansible in a venv with this repo's collections, Terraform, talosctl, kubectl, and the runner service
 # Run on the runner itself, from a checkout of this repo: sudo -E ansible-playbook ansible/playbooks/deployment/semaphore-runner.yaml -i <inventory> (or -e semaphore_url=<url> without one)
+# Or from Semaphore against an existing runner over SSH: -e target_hosts=<runner>. A runner updating itself restarts its service a minute
+# after the job ends, since restarting it at once would end the job
 # Bootstrap needs only git and ansible-core from the distribution, since this playbook uses no collections
 # Inventory or extra vars: semaphore_url, defaulting to https://semaphore.<docker_domain> when the inventory sets docker_domain; semaphore_runner_name (default hostname), semaphore_runner_tags, semaphore_runner_max_parallel_tasks (4)
 # Optional: semaphore_runner_docker=true also installs Docker, for runners that build images
 # An existing runner keeps its registration: the token is taken from the config its running service uses, or from -e runner_previous_config=<path>
 # Environment: VAULT_ADDR, VAULT_TOKEN, VAULT_KV_MOUNT; Vault: SEMAPHORE_REGISTRATION_TOKEN at semaphore (vault_semaphore_path renames it), read only when registering
 - name: Build the Semaphore runner
-  hosts: localhost
-  connection: local
+  # localhost (the default) is Ansible's implicit local host, so a run on the runner itself needs no SSH
+  hosts: "{{ target_hosts | default('localhost') }}"
   become: true
   gather_facts: true
 
@@ -62,14 +64,31 @@
       RedHat: [git, unzip, curl, ca-certificates, python3, python3-setuptools, openssh-clients, rsync]
 
   handlers:
-    # Picks up a new binary, config or unit
+    # Picks up a new binary, config or unit. When this job runs inside the same runner's service, a restart now would end it,
+    # so a transient timer restarts the service a minute later instead
     - name: Restart the runner
       ansible.builtin.systemd:
         name: semaphore-runner
         state: restarted
         daemon_reload: true
+      when: not runner_job_inside_service
+      listen: Restart the runner
+
+    - name: Restart the runner after this job
+      ansible.builtin.command:
+        argv: [systemd-run, --on-active=60, --collect, --unit=semaphore-runner-restart, /bin/sh, -c, systemctl daemon-reload && systemctl restart semaphore-runner]
+      changed_when: true
+      when: runner_job_inside_service
+      listen: Restart the runner
 
   tasks:
+    # True when the controller runs inside this host's runner service (a Semaphore job updating its own runner); read on the controller
+    - name: Check whether this job runs inside the runner being updated
+      ansible.builtin.set_fact:
+        runner_job_inside_service: >-
+          {{ 'semaphore-runner.service' in lookup('ansible.builtin.file', '/proc/self/cgroup', errors='ignore') | default('', true)
+             and ansible_facts.hostname == lookup('ansible.builtin.pipe', 'hostname') }}
+
     # Stop before changing anything when the server is unknown or the platform is not handled
     - name: Validate the inputs
       ansible.builtin.assert:
