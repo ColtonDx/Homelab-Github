@@ -6,6 +6,11 @@ metadata:
   name: worksuite
   labels:
     app: worksuite
+  # Keel redeploys this app when a new :latest image is pushed (checked every 5 minutes)
+  annotations:
+    keel.sh/policy: force
+    keel.sh/match-tag: "true"
+    keel.sh/trigger: poll
 spec:
   replicas: 1 # SQLite: one copy only
   strategy: # Stop the old copy before starting the new one, since only one can hold the disk
