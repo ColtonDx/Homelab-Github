@@ -16,11 +16,13 @@ spec:
       database: twofauth
       owner: twofauth
   postgresql:
-    # Synchronous: one replica must confirm each write. With two replicas, one can be down without writes stopping
+    # Synchronous when it can: each write waits for one replica's confirmation, but with no replica up (two nodes down,
+    # or one down and one still rejoining) writes carry on rather than stopping. Until a replica is back, the newest changes
+    # exist only on the primary and, a few minutes later, in the WAL archive
     synchronous:
       method: any
       number: 1
-      dataDurability: required
+      dataDurability: preferred
   # Never two instances on the same node
   affinity:
     enablePodAntiAffinity: true
