@@ -5,7 +5,9 @@
 #   default proxmox-backup) only when the storage has to be created
 # Optional: job_id (nightly; set it to adopt a job made in the web UI), schedule (02:00, written as Proxmox stores it, e.g. 1:00), mode (snapshot),
 #   compress (zstd), retention (a dict such as {keep-daily: 7, keep-weekly: 4}), vmids (a list; default every guest), exclude (a list),
-#   notification_mode (auto, or notification-system to use Proxmox's notification targets), mailto
+#   notification_mode (auto, or notification-system to use Proxmox's notification targets), mailto,
+#   fleecing_storage (off when unset: a node-local storage, present on every node, where snapshot backups park old blocks so guest writes
+#   don't wait for the backup target)
 # Optional: sub_storages, a list of {id, subdir}: extra backup storages in folders of the same share, each only used while the share is mounted
 # Optional: jobs, a list of jobs, each {job_id, schedule, retention, storage_id (default storage_id)} plus any of the job settings above;
 #   when set it replaces the single job. A job's retention prunes every backup of a guest on its storage, so rotating jobs each need their own storage
@@ -20,7 +22,7 @@
       ansible.builtin.set_fact:
         proxmox_bk: >-
           {{ {'storage_type': 'nfs', 'nfs_options': 'vers=4.2', 'job_id': 'nightly', 'schedule': '02:00', 'mode': 'snapshot', 'compress': 'zstd',
-              'retention': {'keep-daily': 7, 'keep-weekly': 4, 'keep-monthly': 3}, 'vmids': [], 'exclude': [], 'notification_mode': '', 'mailto': '',
+              'retention': {'keep-daily': 7, 'keep-weekly': 4, 'keep-monthly': 3}, 'vmids': [], 'exclude': [], 'notification_mode': '', 'mailto': '', 'fleecing_storage': '',
               'sub_storages': [], 'jobs': []}
              | combine(proxmox_backup) }}
       run_once: true
