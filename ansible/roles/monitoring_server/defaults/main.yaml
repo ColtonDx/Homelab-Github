@@ -65,8 +65,12 @@ monitoring_server_scrape_jobs: []
 # summary, description}, optionally threshold (fires above it, default 0), window_seconds (default 900), for (default 0s), severity (warning)
 monitoring_server_log_alerts: []
 
+# Hosts (their host label) left out of the out-of-memory alert, e.g. build machines where a killed build is expected
+monitoring_server_oom_ignore_hosts: []
+
 # Extra Grafana alert rules on metrics, each {uid, title, expr (a PromQL value per series, e.g. a percentage), summary, description},
-# optionally threshold (default 0), above (true fires above the threshold, false below it; default true), for (default 5m) and severity (warning)
+# optionally threshold (default 0), above (true fires above the threshold, false below it; default true), for (default 5m),
+# keep_firing_for (how long it stays firing after it recovers, default 5m) and severity (warning)
 monitoring_server_metric_alerts: []
 
 # uids of alert rules taken out of the lists above; Grafana keeps a provisioned rule after it leaves the file, so these are deleted
