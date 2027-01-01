@@ -4,9 +4,9 @@
 # Pinned so the binary is a reviewed choice; the checksum is of the release's linux-amd64 archive
 - name: Download age
   ansible.builtin.get_url:
-    url: https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz
+    url: https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
     dest: "{{ age_workdir }}/age.tar.gz"
-    checksum: sha256:cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
+    checksum: sha256:63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
     mode: "0600"
     # GitHub's download servers are sometimes slow to answer; a backup should not fail on one slow moment
     timeout: 60
