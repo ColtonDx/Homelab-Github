@@ -1,6 +1,7 @@
 ---
 # log: every listed client may go anywhere, and a request outside its policy is logged with policy=-, to learn what each host needs
 # enforce: a request outside the client's policy is refused. Hosts not listed as clients are always refused
+# A client may set egress_proxy_client_mode to differ, e.g. a new client in log while the others enforce
 egress_proxy_mode: log
 # The port clients send their HTTP and HTTPS requests to
 egress_proxy_port: 3128

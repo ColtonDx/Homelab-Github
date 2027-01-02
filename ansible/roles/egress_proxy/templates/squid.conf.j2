@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# Outbound proxy: each client host may reach only the names its policies list (mode: {{ egress_proxy_mode }})
+# Outbound proxy: each client host may reach only the names its policies list (default mode: {{ egress_proxy_mode }})
 
 http_port {{ egress_proxy_port }}
 
@@ -24,16 +24,17 @@ http_access deny manager
 {% for host in egress_proxy_client_hosts %}
 {%   set names = (hostvars[host].egress_proxy_allow | default([])) | map('extract', egress_proxy_policies) | flatten
                  + hostvars[host].egress_proxy_allow_domains | default([]) %}
-# {{ host }}: {{ hostvars[host].egress_proxy_allow | default([]) | join(', ') or 'no policies' }}{{ ' plus its own names' if hostvars[host].egress_proxy_allow_domains | default([]) | length > 0 else '' }}
+{%   set mode = hostvars[host].egress_proxy_client_mode | default(egress_proxy_mode) %}
+# {{ host }} ({{ mode }}): {{ hostvars[host].egress_proxy_allow | default([]) | join(', ') or 'no policies' }}{{ ' plus its own names' if hostvars[host].egress_proxy_allow_domains | default([]) | length > 0 else '' }}
 acl client_{{ loop.index }} src {{ hostvars[host].ansible_host }}
 {%   if names | length > 0 %}
 acl allowed_{{ loop.index }} dstdomain -n {{ names | unique | join(' ') }}
 note policy {{ host }} client_{{ loop.index }} allowed_{{ loop.index }}
-{%     if egress_proxy_mode == 'enforce' %}
+{%     if mode == 'enforce' %}
 http_access allow client_{{ loop.index }} allowed_{{ loop.index }}
 {%     endif %}
 {%   endif %}
-{%   if egress_proxy_mode != 'enforce' %}
+{%   if mode != 'enforce' %}
 http_access allow client_{{ loop.index }}
 {%   endif %}
 
